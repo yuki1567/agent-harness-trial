@@ -53,11 +53,12 @@ jobs:
       - run: git switch -C "$BRANCH"
       - if: hashFiles('.github/actions/project-setup/action.yml') != ''
         uses: ./.github/actions/project-setup
-      # Ubuntuの既定ではAppArmorがbubblewrapを止めるため、プロファイルで許可する
+      # Ubuntuの既定のプロファイルによる拒否は上書きで解除できないため、外して公式資料のものに替える
       - name: Prepare sandbox
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends bubblewrap socat
+          sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
           sudo tee /etc/apparmor.d/bwrap >/dev/null <<'EOF'
           abi <abi/4.0>,
           include <tunables/global>
@@ -67,7 +68,8 @@ jobs:
             include if exists <local/bwrap>
           }
           EOF
-          sudo systemctl reload apparmor
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap
+          bwrap --unshare-user --dev-bind / / unshare --user --map-root-user true
       - id: settings
         run: bash .github/scripts/ai-settings.sh
       - id: plan
