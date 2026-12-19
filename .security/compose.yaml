@@ -1,0 +1,12 @@
+services:
+  secret-scan:
+    image: ghcr.io/betterleaks/betterleaks:v2.0.3@sha256:71cbc4c4a4e5778ee99f178c0ddd1cfd5c7df2619c95b159fe3514e0dab27cf3
+    entrypoint: [betterleaks, stdin, --git-diff, --no-allow-signatures, --redact, --jsonl, --no-banner, --log-level=error, --exit-code=42]
+    environment:
+      BETTERLEAKS_CONFIG_TOML: ${BETTERLEAKS_CONFIG_TOML:-}
+    user: nobody
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=128m"]

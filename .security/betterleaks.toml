@@ -1,0 +1,32 @@
+title = "Push checks"
+[extend]
+useDefault = true
+
+[[rules]]
+id = "password-literal"
+description = "Password written in code"
+regex = '''(?:(?i:passphrase|passw(?:or)?d|pwd)|(?:\b|_)(?i:pass)|[a-z0-9]Pass)["'\]]{0,2}(?:\s*:\s*string)?\s*(?:[:=]|\?\?|\|\|)\s*["'`]([!#-&(-_a-~]{6,})["'`]'''
+valueGroup = 1
+filter = '''matchesAny(finding["secret"], [`^[$/<{*]`, `(?i)^(?:x+|your[_-].*)$`, `^[a-z]+(?:\.[A-Za-z]+)+$`])'''
+
+[[rules]]
+id = "password-config"
+description = "Unquoted password in a config file"
+path = '''(?i)(?:^|/)(?:[^/]*\.(?:env|ya?ml|ini|conf|cfg|properties|toml|sh)|\.env[^/]*|Dockerfile[^/]*)$'''
+regex = '''(?i)(?:passphrase|passw(?:or)?d|pwd|(?:\b|_)pass)[ \t]*[:=][ \t]*([!#%+.-9;=@-Z^_a-z~][!-~]{5,})(?:\s|$)'''
+valueGroup = 1
+filter = '''matchesAny(finding["secret"], [`^/`, `\$\{|\$\(|\{\{`, `(?i)^(?:x+|your[_-].*|required|optional)$`])'''
+
+[[rules]]
+id = "secret-literal"
+description = "Typed or fallback secret written in code"
+regex = '''(?i)(?:secret|token|key|credentials?)["'\]]{0,2}(?:\s*:\s*string\s*=|\s*(?:\?\?|\|\|))\s*["'`]([!#-&(-_a-~]{12,})["'`]'''
+valueGroup = 1
+filter = '''entropy(finding["secret"]) <= 3.2 || !matchesAny(finding["secret"], [`[0-9]`]) || matchesAny(finding["secret"], [`^[$/<{*]`, `(?i)^your[_-]`])'''
+
+[[rules]]
+id = "authorization-literal"
+description = "Authorization header value written in code"
+regex = '''(?i)\b(?:bearer|basic)[ \t]+([a-z0-9._~+/-]{16,}={0,2})["'`]'''
+valueGroup = 1
+filter = '''entropy(finding["secret"]) <= 3.5'''
