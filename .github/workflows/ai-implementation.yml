@@ -53,8 +53,7 @@ jobs:
       - run: git switch -C "$BRANCH"
       - if: hashFiles('.github/actions/project-setup/action.yml') != ''
         uses: ./.github/actions/project-setup
-      # Ubuntuの既定のプロファイルは、サンドボックス内で必要な権限を拒否する。
-      # 上書きでは解除できないため、使い捨てのRunner内で外し、公式資料のプロファイルに替える
+      # Ubuntuの既定のプロファイルによる拒否は上書きで解除できないため、外して公式資料のものに替える
       - name: Prepare sandbox
         run: |
           sudo apt-get update -qq
@@ -70,7 +69,6 @@ jobs:
           }
           EOF
           sudo apparmor_parser -r /etc/apparmor.d/bwrap
-          # 使えないままClaudeを呼んで使用量を消費しないよう、先に確かめる
           bwrap --unshare-user --dev-bind / / unshare --user --map-root-user true
       - id: settings
         run: bash .github/scripts/ai-settings.sh
