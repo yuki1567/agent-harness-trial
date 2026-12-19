@@ -1,3 +1,4 @@
-export function greet(name: string): string {
-  return `Hello, ${name}!`;
+export function greet(name?: string): string {
+  const trimmed = name?.trim();
+  return `Hello, ${trimmed ? trimmed : "World"}!`;
 }

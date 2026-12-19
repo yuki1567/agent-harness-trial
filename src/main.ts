@@ -1,3 +1,3 @@
 import { greet } from "./greet.ts";
 
-console.log(greet("World"));
+console.log(greet(process.argv[2]));
