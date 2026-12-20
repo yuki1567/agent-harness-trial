@@ -10,7 +10,10 @@ stop() {
 }
 scan() { bash .github/scripts/ai-scan-text.sh || stop '報告文が機密情報検査に合格しなかったか、検査を実行できませんでした'; }
 
-blocked=$(jq -r .blocked <<<"$IMPLEMENTED")
+report() { jq -ce 'last(.[] | select(.type == "result")).structured_output' "$1"; }
+
+implemented=$(report "$IMPLEMENT_FILE")
+blocked=$(jq -r .blocked <<<"$implemented")
 if [ -n "$blocked" ]; then
   scan <<<"$blocked"
   stop "$blocked"
@@ -20,13 +23,13 @@ git fetch --no-tags "$GITHUB_WORKSPACE" HEAD:refs/ai/result
 head=$(git rev-parse refs/ai/result)
 [ "$head" != "$BASE" ] || stop '変更がありませんでした'
 
-jq -nr '
+checked=$(report "$CHECK_FILE")
+jq -nr --argjson i "$implemented" --argjson c "$checked" '
   def text: map(select(. != "")) | if . == [] then "なし" else join("\n\n") end;
-  (env.IMPLEMENTED | fromjson) as $i | (env.CHECKED | fromjson) as $c
-  | "## 変更内容\n\n\($i.changes)\n",
-    "## 見つかった不具合\n\n\([$c.defects] | text)\n",
-    "## 動作検証の結果\n\n\($c.results)\n",
-    "## 確認できなかったこと\n\n\([$i.unverified, $c.unverified] | text)"
+  "## 変更内容\n\n\($i.changes)\n",
+  "## 見つかった不具合\n\n\([$c.defects] | text)\n",
+  "## 動作検証の結果\n\n\($c.results)\n",
+  "## 確認できなかったこと\n\n\([$i.unverified, $c.unverified] | text)"
 ' > "$out/pr.md"
 scan < "$out/pr.md"
 
