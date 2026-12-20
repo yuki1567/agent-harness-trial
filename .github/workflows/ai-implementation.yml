@@ -84,11 +84,16 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          settings: ${{ steps.settings.outputs.plan }}
-          claude_args: --model opus --permission-mode dontAsk
+          settings: ${{ steps.settings.outputs.settings }}
+          claude_args: --model opus --permission-mode dontAsk --disallowedTools Edit,Write
           prompt: |
-            Skill `implementation` に従い、次のIssueの計画だけを立ててください。ファイルはまだ変更しません。
-            作業ブランチには切り替え済みです。許可されていない操作は拒否されるので、別の方法で回避しないでください。
+            次のIssueの計画を立ててください。ファイルはまだ変更しません。作業ブランチには切り替え済みです。
+
+            - 設計書（`docs/<開発の名前>/`）と関係するコードを読み、変更するファイル、処理の流れ、完了条件ごとのテストを決める。計画は文書にしない。
+            - 次の場合は、推測や回避をせずに止めて、人間に決めてほしいことを報告する。
+              - 設計書やIssueの未決・矛盾のため、完了条件を満たす動きが1つに決まらない
+              - 許可されていない操作が必要
+            - 完了条件に書かれていない細かな動きは、止めずに最も単純なものを選ぶ。設計書のないIssueは、本文だけを根拠に進める。
 
             # Issue #${{ github.event.issue.number }}: ${{ github.event.issue.title }}
 
@@ -98,15 +103,21 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          settings: ${{ steps.settings.outputs.implement }}
+          settings: ${{ steps.settings.outputs.settings }}
           claude_args: |
             --model sonnet --permission-mode dontAsk
             --resume ${{ steps.plan.outputs.session_id }}
             --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"changes":{"type":"string","description":"変更内容（Markdown）"},"verification":{"type":"string","description":"完了条件ごとの確認結果（Markdown）"},"unverified":{"type":"string","description":"確認できなかったことと、コミットしなかった変更（Markdown）。なければ「なし」"}},"required":["blocked","changes","verification","unverified"]}'
           prompt: |
-            計画に沿って実装し、必要な変更をすべてコミットしてください。計画の時点で人間の判断が必要だと分かっていれば、実装せずに理由を報告してください。
-            pushとPRの作成は、この後の処理が行います。共通ハーネス、`.github/`、Claudeへの指示や設定のファイルを変えると公開されません。変更が必要なら、変更せずに理由を報告してください。
-            報告は公開されるPRやIssueにそのまま載ります。秘密の値を書かないでください。
+            計画に沿って実装してください。計画の時点で人間の判断が必要だと分かっていれば、実装せずに理由を報告してください。
+
+            - テストの期待値は完了条件と設計書から決め、実装に合わせて変えない。
+            - 変更が影響する範囲のLint、型チェック、テストを実行する。全体の検査はCIに任せる。
+            - APIやDBを変えた場合は、`docs/api/`、`docs/database/` の一覧をプロジェクトの仕組みで更新する。仕組みがなければ手で直す。設計書は変更しない。
+            - 必要な変更は、意味のまとまりごとにすべてコミットする。関係のない変更や生成物を含めない。pushとPRの作成は、この後の処理が行う。
+            - 共通ハーネス、`.github/`、Claudeへの指示や設定のファイルを変えると公開されない。変更が必要なら、変更せずに理由を報告する。
+            - 報告は短くまとめる。完了条件ごとに実行したコマンドと結果を書き、完了条件にない動きを選んだ場合は変更内容に書く。実行していない確認を、確認済みと書かない。
+            - 報告は公開されるPRやIssueにそのまま載る。秘密の値を書かない。
       - id: pack
         run: bash .github/scripts/ai-pack.sh "$RUNNER_TEMP/ai-change"
         working-directory: ${{ runner.temp }}/clean

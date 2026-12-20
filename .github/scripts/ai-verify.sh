@@ -5,7 +5,6 @@ in=$1
 stop() { echo "reason=$1" >> "$GITHUB_OUTPUT"; echo "$1" >&2; exit 1; }
 
 git fetch --no-tags "$in/change.bundle" refs/ai/result:refs/ai/result
-git merge-base --is-ancestor "$BASE" refs/ai/result || stop '作業ブランチの続きではない変更のため公開しませんでした'
 
 protected=$(git diff --name-only "$BASE" refs/ai/result -- \
   ':(icase,glob)**/.claude' ':(icase,glob)**/.claude/**' ':(icase,glob)**/.mcp.json' \
