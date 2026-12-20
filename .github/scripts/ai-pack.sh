@@ -10,10 +10,7 @@ stop() {
 }
 scan() { bash .github/scripts/ai-scan-text.sh || stop '報告文が機密情報検査に合格しなかったか、検査を実行できませんでした'; }
 
-result=$(jq -c 'last(.[] | select(.type == "result")).structured_output' "$EXECUTION_FILE")
-field() { jq -r ".$1" <<<"$result"; }
-
-blocked=$(field blocked)
+blocked=$(jq -r .blocked <<<"$IMPLEMENTED")
 if [ -n "$blocked" ]; then
   scan <<<"$blocked"
   stop "$blocked"
@@ -23,11 +20,14 @@ git fetch --no-tags "$GITHUB_WORKSPACE" HEAD:refs/ai/result
 head=$(git rev-parse refs/ai/result)
 [ "$head" != "$BASE" ] || stop '変更がありませんでした'
 
-{
-  printf '## 変更内容\n\n%s\n\n' "$(field changes)"
-  printf '## 完了条件の確認結果\n\n%s\n\n' "$(field verification)"
-  printf '## 確認できなかったこと\n\n%s\n' "$(field unverified)"
-} > "$out/pr.md"
+jq -nr '
+  def text: map(select(. != "")) | if . == [] then "なし" else join("\n\n") end;
+  (env.IMPLEMENTED | fromjson) as $i | (env.CHECKED | fromjson) as $c
+  | "## 変更内容\n\n\($i.changes)\n",
+    "## 見つかった不具合\n\n\([$c.defects] | text)\n",
+    "## 動作検証の結果\n\n\($c.results)\n",
+    "## 確認できなかったこと\n\n\([$i.unverified, $c.unverified] | text)"
+' > "$out/pr.md"
 scan < "$out/pr.md"
 
 echo "refs/heads/$BRANCH $head refs/heads/$BRANCH $BASE" | bash .githooks/pre-push origin '' ||
