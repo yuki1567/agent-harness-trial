@@ -40,3 +40,55 @@ test("回数がない場合は表示せずエラーで終わる", () => {
   expect(result.stderr).not.toBe("");
   expect(result.status).toBe(1);
 });
+
+test("成功時は標準エラー出力に何も出さない", () => {
+  const result = run(["Yuki", "--repeat", "3"]);
+  expect(result.stderr).toBe("");
+});
+
+test.each([
+  ["1", 1],
+  ["10", 10],
+])("回数の境界 %s を受け付ける", (value, count) => {
+  const result = run(["Yuki", "--repeat", value]);
+  expect(result.stdout).toBe("Hello, Yuki!\n".repeat(count));
+  expect(result.status).toBe(0);
+});
+
+test.each([
+  ["名前の前", ["--repeat", "3", "Yuki", "Hi"]],
+  ["名前と言葉の間", ["Yuki", "--repeat", "3", "Hi"]],
+  ["名前と言葉の後", ["Yuki", "Hi", "--repeat", "3"]],
+])("--repeat と回数は%sに書いてもよい", (_position, args) => {
+  const result = run(args);
+  expect(result.stdout).toBe("Hi, Yuki!\n".repeat(3));
+  expect(result.status).toBe(0);
+});
+
+test.each([
+  ["先頭", ["--upper", "--repeat", "3", "Yuki"]],
+  ["途中", ["--repeat", "3", "--upper", "Yuki"]],
+  ["末尾", ["--repeat", "3", "Yuki", "--upper"]],
+])("--upper が%sでも --repeat と一緒に使える", (_position, args) => {
+  const result = run(args);
+  expect(result.stdout).toBe("Hello, YUKI!\n".repeat(3));
+  expect(result.status).toBe(0);
+});
+
+test.each([
+  ["負の数", ["Yuki", "--repeat", "-1"]],
+  ["小数", ["Yuki", "--repeat", "2.5"]],
+  ["空文字", ["Yuki", "--repeat", ""]],
+  ["回数の位置に名前", ["--repeat", "Yuki"]],
+  ["回数の位置に別のオプション", ["Yuki", "--repeat", "--upper"]],
+  ["--upper と一緒の範囲外", ["Yuki", "--repeat", "11", "--upper"]],
+])("回数が不正（%s）のときは表示せずエラーで終わる", (_label, args) => {
+  const result = run(args);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).not.toBe("");
+  expect(result.status).toBe(1);
+});
+
+test("--repeat を付けない場合は --upper でも1行だけ表示する", () => {
+  expect(run(["Yuki", "Hi", "--upper"]).stdout).toBe("Hi, YUKI!\n");
+});
