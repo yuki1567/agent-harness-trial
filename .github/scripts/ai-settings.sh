@@ -12,9 +12,9 @@ jq -Rnr --arg root "$GITHUB_WORKSPACE" '
       allowUnsandboxedCommands: false,
       network: {strictAllowlist: true}
     } as $sandbox
-  | {sandbox: $sandbox, permissions: {allow: ($web + ["Skill(implementation)"])}} as $plan
+  | {disableAllHooks: true, sandbox: $sandbox, permissions: {allow: ($web + ["Skill(implementation)"])}} as $plan
   | ($plan
       | .permissions.allow += ["Bash", "Edit(/\($root)/**)"]
-      | .permissions.deny = ["Edit(/\($root)/.mcp.json)"]) as $implement
+      | .permissions.deny = ["Edit(/\($root)/.github/**)"]) as $implement
   | "plan=\($plan | tojson)", "implement=\($implement | tojson)"
 ' "$domains" >> "$GITHUB_OUTPUT"
