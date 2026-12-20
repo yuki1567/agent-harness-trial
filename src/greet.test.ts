@@ -45,3 +45,29 @@ test("大文字を指定して名前がない場合はWORLDになる", () => {
 test("言葉の前後の空白を取り除く", () => {
   expect(greet("Yuki", "  Hi  ")).toBe("Hi, Yuki!");
 });
+
+test("20文字の名前は受け付ける", () => {
+  const name = "a".repeat(20);
+  expect(greet(name)).toBe(`Hello, ${name}!`);
+});
+
+test("前後の空白を除いて20文字なら受け付ける", () => {
+  const name = "a".repeat(20);
+  expect(greet(`  ${name}  `)).toBe(`Hello, ${name}!`);
+});
+
+test("21文字の名前はエラーにする", () => {
+  expect(() => greet("a".repeat(21))).toThrow();
+});
+
+test("日本語は1文字を1文字と数える", () => {
+  expect(greet("あ".repeat(20))).toBe(`Hello, ${"あ".repeat(20)}!`);
+  expect(() => greet("あ".repeat(21))).toThrow();
+});
+
+test("大文字を指定しても同じ基準で判定する", () => {
+  expect(greet("a".repeat(20), undefined, true)).toBe(
+    `Hello, ${"A".repeat(20)}!`,
+  );
+  expect(() => greet("a".repeat(21), undefined, true)).toThrow();
+});
