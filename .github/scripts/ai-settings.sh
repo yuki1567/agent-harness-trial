@@ -10,6 +10,9 @@ jq -Rnr --arg root "$GITHUB_WORKSPACE" '
       enabled: true,
       failIfUnavailable: true,
       allowUnsandboxedCommands: false,
+      autoAllowBashIfSandboxed: false,
+      credentials: {envVars: (["CLAUDE_CODE_OAUTH_TOKEN", "GITHUB_TOKEN", "GH_TOKEN", "DEFAULT_WORKFLOW_TOKEN", "OVERRIDE_GITHUB_TOKEN"]
+        | map({name: ., mode: "deny"}))},
       network: {strictAllowlist: true}
     } as $sandbox
   | {disableAllHooks: true, sandbox: $sandbox, permissions: {allow: ($web + ["Skill(implementation)"])}} as $plan
