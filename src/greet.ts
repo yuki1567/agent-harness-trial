@@ -1,5 +1,5 @@
-export function greet(name?: string, greeting?: string): string {
-  const trimmedName = name?.trim();
-  const trimmedGreeting = greeting?.trim();
-  return `${trimmedGreeting ? trimmedGreeting : "Hello"}, ${trimmedName ? trimmedName : "World"}!`;
+export function greet(name?: string, greeting?: string, upper = false): string {
+  const trimmedName = name?.trim() || "World";
+  const trimmedGreeting = greeting?.trim() || "Hello";
+  return `${trimmedGreeting}, ${upper ? trimmedName.toUpperCase() : trimmedName}!`;
 }
