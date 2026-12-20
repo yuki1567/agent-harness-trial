@@ -24,7 +24,7 @@ case $(grep -c . <<<"$refs" || true) in
   *) stop "作業ブランチ（feature/$ISSUE-…）が複数あります" ;;
 esac
 
-pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open --json url --jq '.[].url')
+pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open --json url,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .url')
 [ -z "$pr" ] || stop "このブランチのPRが既にあります: $pr"
 
 printf 'branch=%s\nbase=%s\n' "$branch" "$base" >> "$GITHUB_OUTPUT"
