@@ -17,3 +17,19 @@ test("空白だけの場合はWorldで挨拶する", () => {
 test("名前の前後の空白を取り除く", () => {
   expect(greet("  Yuki  ")).toBe("Hello, Yuki!");
 });
+
+test("指定した言葉で挨拶する", () => {
+  expect(greet("Yuki", "Hi")).toBe("Hi, Yuki!");
+});
+
+test("言葉を指定しない場合はHelloで挨拶する", () => {
+  expect(greet("Yuki")).toBe("Hello, Yuki!");
+});
+
+test("言葉が空白だけの場合はHelloで挨拶する", () => {
+  expect(greet("Yuki", "   ")).toBe("Hello, Yuki!");
+});
+
+test("言葉の前後の空白を取り除く", () => {
+  expect(greet("Yuki", "  Hi  ")).toBe("Hi, Yuki!");
+});
