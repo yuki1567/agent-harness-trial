@@ -1,0 +1,115 @@
+name: Verification check
+on:
+  pull_request:
+    types: [opened]
+permissions: {}
+jobs:
+  check:
+    name: verification
+    if: github.head_ref == 'test/verification'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: test/verification-target
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          git for-each-ref --format='%(refname)' refs/remotes/origin | grep -vx refs/remotes/origin/main | xargs -n1 git update-ref -d
+          git switch -C feature/25
+          git clone -q --no-hardlinks --no-checkout . "$RUNNER_TEMP/clean"
+          git -C "$RUNNER_TEMP/clean" fetch -q "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git -C "$RUNNER_TEMP/clean" checkout -q --detach FETCH_HEAD
+      - if: hashFiles('.github/actions/project-setup/action.yml') != ''
+        uses: ./.github/actions/project-setup
+      # Ubuntuの既定のプロファイルによる拒否は上書きで解除できないため、外して公式資料のものに替える
+      - name: Prepare sandbox
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bubblewrap socat
+          sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+          sudo tee /etc/apparmor.d/bwrap >/dev/null <<'EOF'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+            include if exists <local/bwrap>
+          }
+          EOF
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap
+          bwrap --unshare-user --dev-bind / / unshare --user --map-root-user true
+      - id: settings
+        run: bash .github/scripts/ai-settings.sh
+        working-directory: ${{ runner.temp }}/clean
+      - id: expect
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          settings: ${{ steps.settings.outputs.settings }}
+          claude_args: --model opus --permission-mode dontAsk --disallowedTools Edit,Write
+          prompt: |
+            次のIssueは別の担当が実装しました。動作を確かめる項目と、期待する結果を決めてください。ファイルの変更とプログラムの実行はまだしません。
+
+            - 根拠は、Issue、設計書（`docs/<開発の名前>/`）、そこから参照されている文書だけにする。ソースコード、テスト、Gitの履歴と差分は読まない。
+            - 利用者や外部のシステムから見える動きを対象にし、完了条件をすべて含める。境界、異常な入力、変わらないはずの動きも、今回の変更に関係するものを選ぶ。
+            - 期待する結果が1つに決まらない動きは、推測で決めず、決まらない点として挙げる。
+
+            # Issue #25: あいさつを繰り返して表示できるようにする
+
+            ## 背景
+            同じあいさつを何度か表示したいときに、コマンドを繰り返し実行する必要がある。
+            
+            ## 目的
+            1回の実行で、あいさつを指定した回数だけ表示できるようにする。
+            
+            ## 依存関係
+            なし
+            
+            ## 完了条件
+            - [ ] `node dist/main.js Yuki --repeat 3` で「Hello, Yuki!」が3行表示される
+            - [ ] `--repeat` を付けない場合の表示は今と変わらない
+            - [ ] `--repeat` と回数は、名前や言葉の前後どこに書いてもよい
+            - [ ] `--upper` と一緒に使える
+            - [ ] 回数が1から10までの整数でない場合や、回数がない場合は、あいさつを表示せず、エラーメッセージを標準エラー出力に出し、終了コード1で終わる
+      - name: Opened files
+        run: |
+          jq -r '.[] | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use")
+            | "OPENED \(.name) \(.input | (.file_path // .path // ""), ((.command // .pattern // "") | [scan("[A-Za-z0-9_./*-]+") | select(test("[./]|^git$"))] | join(" ")))"' "$FILE"
+        env:
+          FILE: ${{ steps.expect.outputs.execution_file }}
+      - id: check
+        if: steps.expect.outcome == 'success'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          settings: ${{ steps.settings.outputs.settings }}
+          claude_args: |
+            --model sonnet --permission-mode dontAsk
+            --resume ${{ steps.expect.outputs.session_id }}
+            --json-schema '{"type":"object","properties":{"results":{"type":"string","description":"項目ごとの期待した結果と実際の結果、追加したテスト（Markdown）"},"defects":{"type":"string","description":"見つかった不具合の再現手順、期待した結果、実際の結果（Markdown）。なければ空文字"},"unverified":{"type":"string","description":"確かめられなかった項目と、仕様から期待する結果が決まらなかった点だけ（Markdown）。実装の動きの説明は書かない。なければ空文字"}},"required":["results","defects","unverified"]}'
+          prompt: |
+            決めた項目を、実際に動かして確かめてください。ここからはコードとテストを読んでかまいません。
+
+            - 期待する結果は、実装に合わせて変えない。
+            - 項目と既存のテストを照らし合わせ、足りないテストを追加する。不具合のために失敗するテストも、そのまま残す。
+            - 変更するのはテストだけにする。不具合は直さずに報告する。必要なファイルがコミットされていない場合も、不具合として報告する。
+            - 追加したテストは、Lintと型チェックを通してコミットする。pushはしない。
+            - 報告は短くまとめ、項目ごとに実行したコマンドと結果を書く。実行していない確認を、確認済みと書かない。
+            - 報告は公開されるPRにそのまま載る。秘密の値を書かない。
+      - run: |
+          git fetch -q --no-tags "$GITHUB_WORKSPACE" HEAD:refs/ai/result
+          jq -r '"REPORT", .defects, "RESULTS", .results, "UNVERIFIED", .unverified' <<<"$CHECKED"
+          echo DIFF
+          git log --stat --format='%h %s' "refs/heads/feature/25..refs/ai/result"
+          git diff refs/heads/feature/25 refs/ai/result
+        working-directory: ${{ runner.temp }}/clean
+        env:
+          CHECKED: ${{ steps.check.outputs.structured_output }}
+      - if: always()
+        run: rm -rf .git
