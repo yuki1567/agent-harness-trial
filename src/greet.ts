@@ -1,5 +1,10 @@
-export function greet(name?: string, greeting?: string): string {
+export function greet(
+  name?: string,
+  greeting?: string,
+  punctuation?: string,
+): string {
   const trimmedName = name?.trim();
   const trimmedGreeting = greeting?.trim();
-  return `${trimmedGreeting ? trimmedGreeting : "Hello"}, ${trimmedName ? trimmedName : "World"}!`;
+  const trimmedPunctuation = punctuation?.trim();
+  return `${trimmedGreeting ? trimmedGreeting : "Hello"}, ${trimmedName ? trimmedName : "World"}${trimmedPunctuation ? trimmedPunctuation : "!"}`;
 }
