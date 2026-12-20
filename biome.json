@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!.claude", "!.github", "!.security"]
+    "includes": ["**", "!.claude", "!.github", "!.security", "!.mcp.json"]
   },
   "formatter": {
     "indentStyle": "space"
