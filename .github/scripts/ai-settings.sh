@@ -12,7 +12,7 @@ jq -Rnr --arg root "$GITHUB_WORKSPACE" '
         enabled: true,
         failIfUnavailable: true,
         allowUnsandboxedCommands: false,
-        credentials: {envVars: (["CLAUDE_CODE_OAUTH_TOKEN", "GITHUB_TOKEN", "GH_TOKEN", "DEFAULT_WORKFLOW_TOKEN", "OVERRIDE_GITHUB_TOKEN"]
+        credentials: {envVars: (["CLAUDE_CODE_OAUTH_TOKEN", "GITHUB_TOKEN", "GH_TOKEN", "DEFAULT_WORKFLOW_TOKEN", "OVERRIDE_GITHUB_TOKEN", "GITHUB_STEP_SUMMARY"]
           | map({name: ., mode: "deny"}))},
         network: {strictAllowlist: true}
       },
