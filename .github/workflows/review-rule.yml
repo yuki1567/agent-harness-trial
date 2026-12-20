@@ -1,7 +1,7 @@
 name: Review rule
 on:
   pull_request:
-    types: [opened]
+    types: [synchronize]
 permissions: {}
 jobs:
   check:
@@ -18,10 +18,20 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - run: |
-          n=$(gh pr list --repo "$R" --head test/review-rule-target --state open --json number --jq '.[0].number')
+          n=20
           gh pr review "$n" --repo "$R" --approve; echo "approve exit=$?"
-          gh pr view "$n" --repo "$R" --json reviewDecision,mergeStateStatus,latestReviews --jq '"decision=\(.reviewDecision) state=\(.mergeStateStatus) reviews=\([.latestReviews[]|"\(.author.login):\(.state)"])"'
-          gh api -X PUT "repos/$R/pulls/$n/merge"; echo "merge exit=$?"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            sleep 3
+            state=$(gh pr view "$n" --repo "$R" --json mergeStateStatus --jq .mergeStateStatus)
+            [ "$state" != UNKNOWN ] && break
+          done
+          decision=$(gh pr view "$n" --repo "$R" --json reviewDecision --jq .reviewDecision)
+          echo "RESULT decision=$decision state=$state"
+          if [ "$decision" = REVIEW_REQUIRED ] && [ "$state" = BLOCKED ]; then
+            gh api -X PUT "repos/$R/pulls/$n/merge"; echo "merge exit=$?"
+          else
+            echo "RESULT merge skipped"
+          fi
         shell: bash {0}
         env:
           R: ${{ github.repository }}
