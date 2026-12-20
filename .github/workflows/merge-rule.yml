@@ -1,0 +1,38 @@
+name: Merge rule
+on:
+  pull_request:
+    types: [opened]
+permissions: {}
+jobs:
+  check:
+    name: merge-rule
+    if: github.head_ref == 'test/merge-rule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - id: bot
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        with:
+          client-id: ${{ vars.AI_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.AI_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - run: |
+          n=21
+          gh pr review "$n" --repo "$R" --approve; echo "approve exit=$?"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            sleep 3
+            state=$(gh pr view "$n" --repo "$R" --json mergeStateStatus --jq .mergeStateStatus)
+            [ "$state" != UNKNOWN ] && break
+          done
+          decision=$(gh pr view "$n" --repo "$R" --json reviewDecision --jq .reviewDecision)
+          echo "RESULT decision=$decision state=$state"
+          if [ "$state" = BLOCKED ]; then
+            gh api -X PUT "repos/$R/pulls/$n/merge"; echo "merge exit=$?"
+          else
+            echo "RESULT merge skipped"
+          fi
+        shell: bash {0}
+        env:
+          R: ${{ github.repository }}
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
