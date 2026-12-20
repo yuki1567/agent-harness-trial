@@ -19,3 +19,5 @@ Node.js 26とpnpmを用意して `pnpm install` を実行する。プロジェ�
 | `pnpm start`     | ビルド結果を実行                                                                 |
 
 CIは、PRがDraftでないときとmainへの反映時に、lint・typecheck・test・buildを実行する。
+
+承認の設定の確認用（マージしない）
