@@ -119,3 +119,41 @@ test.each([
   expect(result.stderr).not.toBe("");
   expect(result.status).toBe(1);
 });
+
+test("日本語の名前は20文字まで表示する", () => {
+  const name = "あ".repeat(20);
+  const result = run([name]);
+  expect(result.stdout).toBe(`Hello, ${name}!\n`);
+  expect(result.stderr).toBe("");
+  expect(result.status).toBe(0);
+});
+
+test("英字と日本語が混ざった20文字の名前は表示する", () => {
+  const name = `${"a".repeat(10)}${"あ".repeat(10)}`;
+  const result = run([name]);
+  expect(result.stdout).toBe(`Hello, ${name}!\n`);
+  expect(result.status).toBe(0);
+});
+
+test("前後の空白を除いて20文字なら空白なしと同じ表示になる", () => {
+  const name = "a".repeat(20);
+  const result = run([`  ${name}  `]);
+  expect(result.stdout).toBe(run([name]).stdout);
+  expect(result.stdout).toBe(`Hello, ${name}!\n`);
+  expect(result.status).toBe(0);
+});
+
+test.each([
+  ["前後に空白がある21文字", [`  ${"a".repeat(21)}  `]],
+  ["途中の空白を含めて21文字", [`${"a".repeat(10)} ${"a".repeat(10)}`]],
+  ["英字と日本語が混ざった21文字", [`${"a".repeat(10)}${"あ".repeat(11)}`]],
+  ["100文字の文章", ["a".repeat(100)]],
+  ["日本語21文字と --upper", ["あ".repeat(21), "--upper"]],
+  ["日本語21文字と --repeat", ["あ".repeat(21), "--repeat", "2"]],
+  ["言葉を指定した21文字", ["a".repeat(21), "Hi", "--upper", "--repeat", "2"]],
+])("名前が長すぎる（%s）ときは表示せずエラーで終わる", (_label, args) => {
+  const result = run(args);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).not.toBe("");
+  expect(result.status).toBe(1);
+});
