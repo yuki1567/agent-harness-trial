@@ -107,7 +107,7 @@ jobs:
           claude_args: |
             --model sonnet --permission-mode dontAsk
             --resume ${{ steps.plan.outputs.session_id }}
-            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"changes":{"type":"string","description":"変更内容（Markdown）"},"unverified":{"type":"string","description":"確認できなかったことと、コミットしなかった変更（Markdown）。なければ空文字"}},"required":["blocked","changes","unverified"]}'
+            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"changes":{"type":"string","description":"変更内容（Markdown）"},"unverified":{"type":"string","description":"確認できなかったことと、コミットしなかった変更だけ（Markdown）。なければ空文字"}},"required":["blocked","changes","unverified"]}'
           prompt: |
             計画に沿って実装してください。計画の時点で人間の判断が必要だと分かっていれば、実装せずに理由を報告してください。
 
@@ -116,7 +116,7 @@ jobs:
             - APIやDBを変えた場合は、`docs/api/`、`docs/database/` の一覧をプロジェクトの仕組みで更新する。仕組みがなければ手で直す。設計書は変更しない。
             - 必要な変更は、意味のまとまりごとにすべてコミットする。関係のない変更や生成物を含めない。pushとPRの作成は、この後の処理が行う。
             - 共通ハーネス、`.github/`、Claudeへの指示や設定のファイルを変えると公開されない。変更が必要なら、変更せずに理由を報告する。
-            - 報告は短くまとめる。完了条件にない動きを選んだ場合は、変更内容に書く。
+            - 報告は短くまとめる。完了条件にない動きを選んだ場合は、変更内容に書く。環境が作った未追跡のファイルは書かなくてよい。
             - 報告は公開されるPRやIssueにそのまま載る。秘密の値を書かない。
       - id: expect
         if: fromJSON(steps.implement.outputs.structured_output).blocked == ''
@@ -146,7 +146,7 @@ jobs:
           claude_args: |
             --model sonnet --permission-mode dontAsk
             --resume ${{ steps.expect.outputs.session_id }}
-            --json-schema '{"type":"object","properties":{"results":{"type":"string","description":"項目ごとの期待した結果と実際の結果、追加したテスト（Markdown）"},"defects":{"type":"string","description":"見つかった不具合の再現手順、期待した結果、実際の結果（Markdown）。なければ空文字"},"unverified":{"type":"string","description":"確かめられなかった項目と、仕様から期待する結果が決まらなかった点（Markdown）。なければ空文字"}},"required":["results","defects","unverified"]}'
+            --json-schema '{"type":"object","properties":{"results":{"type":"string","description":"項目ごとの期待した結果と実際の結果、追加したテスト（Markdown）"},"defects":{"type":"string","description":"見つかった不具合の再現手順、期待した結果、実際の結果（Markdown）。なければ空文字"},"unverified":{"type":"string","description":"確かめられなかった項目と、仕様から期待する結果が決まらなかった点だけ（Markdown）。実装の動きの説明は書かない。なければ空文字"}},"required":["results","defects","unverified"]}'
           prompt: |
             決めた項目を、実際に動かして確かめてください。ここからはコードとテストを読んでかまいません。
 
