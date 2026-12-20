@@ -1,0 +1,28 @@
+name: Review rule
+on:
+  pull_request:
+    types: [opened]
+permissions: {}
+jobs:
+  check:
+    name: review-rule
+    if: github.head_ref == 'test/review-rule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - id: bot
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        with:
+          client-id: ${{ vars.AI_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.AI_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - run: |
+          n=$(gh pr list --repo "$R" --head test/review-rule-target --state open --json number --jq '.[0].number')
+          gh pr review "$n" --repo "$R" --approve; echo "approve exit=$?"
+          gh pr view "$n" --repo "$R" --json reviewDecision,mergeStateStatus,latestReviews --jq '"decision=\(.reviewDecision) state=\(.mergeStateStatus) reviews=\([.latestReviews[]|"\(.author.login):\(.state)"])"'
+          gh api -X PUT "repos/$R/pulls/$n/merge"; echo "merge exit=$?"
+        shell: bash {0}
+        env:
+          R: ${{ github.repository }}
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
