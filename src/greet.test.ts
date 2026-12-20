@@ -30,6 +30,18 @@ test("言葉が空白だけの場合はHelloで挨拶する", () => {
   expect(greet("Yuki", "   ")).toBe("Hello, Yuki!");
 });
 
+test("大文字を指定すると名前を大文字で表示する", () => {
+  expect(greet("Yuki", undefined, true)).toBe("Hello, YUKI!");
+});
+
+test("大文字を指定しても空白は取り除かれ言葉はそのまま", () => {
+  expect(greet("  Yuki  ", "Hi", true)).toBe("Hi, YUKI!");
+});
+
+test("大文字を指定して名前がない場合はWORLDになる", () => {
+  expect(greet(undefined, undefined, true)).toBe("Hello, WORLD!");
+});
+
 test("言葉の前後の空白を取り除く", () => {
   expect(greet("Yuki", "  Hi  ")).toBe("Hi, Yuki!");
 });
