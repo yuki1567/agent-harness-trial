@@ -107,7 +107,7 @@ jobs:
           claude_args: |
             --model sonnet --permission-mode dontAsk
             --resume ${{ steps.plan.outputs.session_id }}
-            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"changes":{"type":"string","description":"変更内容（Markdown）"},"verification":{"type":"string","description":"完了条件ごとの確認結果（Markdown）"},"unverified":{"type":"string","description":"確認できなかったことと、コミットしなかった変更（Markdown）。なければ「なし」"}},"required":["blocked","changes","verification","unverified"]}'
+            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"changes":{"type":"string","description":"変更内容（Markdown）"},"unverified":{"type":"string","description":"確認できなかったことと、コミットしなかった変更（Markdown）。なければ空文字"}},"required":["blocked","changes","unverified"]}'
           prompt: |
             計画に沿って実装してください。計画の時点で人間の判断が必要だと分かっていれば、実装せずに理由を報告してください。
 
@@ -116,13 +116,52 @@ jobs:
             - APIやDBを変えた場合は、`docs/api/`、`docs/database/` の一覧をプロジェクトの仕組みで更新する。仕組みがなければ手で直す。設計書は変更しない。
             - 必要な変更は、意味のまとまりごとにすべてコミットする。関係のない変更や生成物を含めない。pushとPRの作成は、この後の処理が行う。
             - 共通ハーネス、`.github/`、Claudeへの指示や設定のファイルを変えると公開されない。変更が必要なら、変更せずに理由を報告する。
-            - 報告は短くまとめる。完了条件ごとに実行したコマンドと結果を書き、完了条件にない動きを選んだ場合は変更内容に書く。実行していない確認を、確認済みと書かない。
+            - 報告は短くまとめる。完了条件にない動きを選んだ場合は、変更内容に書く。
             - 報告は公開されるPRやIssueにそのまま載る。秘密の値を書かない。
+      - id: expect
+        if: fromJSON(steps.implement.outputs.structured_output).blocked == ''
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          settings: ${{ steps.settings.outputs.settings }}
+          claude_args: --model opus --permission-mode dontAsk --disallowedTools Edit,Write
+          prompt: |
+            次のIssueは別の担当が実装しました。動作を確かめる項目と、期待する結果を決めてください。ファイルの変更とプログラムの実行はまだしません。
+
+            - 根拠は、Issue、設計書（`docs/<開発の名前>/`）、そこから参照されている文書だけにする。ソースコード、テスト、Gitの履歴と差分は読まない。
+            - 利用者や外部のシステムから見える動きを対象にし、完了条件をすべて含める。境界、異常な入力、変わらないはずの動きも、今回の変更に関係するものを選ぶ。
+            - 期待する結果が1つに決まらない動きは、推測で決めず、決まらない点として挙げる。
+
+            # Issue #${{ github.event.issue.number }}: ${{ github.event.issue.title }}
+
+            ${{ github.event.issue.body }}
+      - id: check
+        if: steps.expect.outcome == 'success'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          settings: ${{ steps.settings.outputs.settings }}
+          claude_args: |
+            --model sonnet --permission-mode dontAsk
+            --resume ${{ steps.expect.outputs.session_id }}
+            --json-schema '{"type":"object","properties":{"results":{"type":"string","description":"項目ごとの期待した結果と実際の結果、追加したテスト（Markdown）"},"defects":{"type":"string","description":"見つかった不具合の再現手順、期待した結果、実際の結果（Markdown）。なければ空文字"},"unverified":{"type":"string","description":"確かめられなかった項目と、仕様から期待する結果が決まらなかった点（Markdown）。なければ空文字"}},"required":["results","defects","unverified"]}'
+          prompt: |
+            決めた項目を、実際に動かして確かめてください。ここからはコードとテストを読んでかまいません。
+
+            - 期待する結果は、実装に合わせて変えない。
+            - 項目と既存のテストを照らし合わせ、足りないテストを追加する。不具合のために失敗するテストも、そのまま残す。
+            - 変更するのはテストだけにする。不具合は直さずに報告する。必要なファイルがコミットされていない場合も、不具合として報告する。
+            - 追加したテストは、Lintと型チェックを通してコミットする。pushはしない。
+            - 報告は短くまとめ、項目ごとに実行したコマンドと結果を書く。実行していない確認を、確認済みと書かない。
+            - 報告は公開されるPRにそのまま載る。秘密の値を書かない。
       - id: pack
         run: bash .github/scripts/ai-pack.sh "$RUNNER_TEMP/ai-change"
         working-directory: ${{ runner.temp }}/clean
         env:
-          EXECUTION_FILE: ${{ steps.implement.outputs.execution_file }}
+          IMPLEMENTED: ${{ steps.implement.outputs.structured_output }}
+          CHECKED: ${{ steps.check.outputs.structured_output }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ai-change
