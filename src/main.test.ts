@@ -89,6 +89,26 @@ test.each([
   expect(result.status).toBe(1);
 });
 
+test("3つ目の値で挨拶の末尾の記号を変える", () => {
+  const result = run(["Yuki", "Hi", "?"]);
+  expect(result.stdout).toBe("Hi, Yuki?\n");
+  expect(result.status).toBe(0);
+});
+
+test("記号が空白だけの場合は!を使う", () => {
+  expect(run(["Yuki", "Hi", "   "]).stdout).toBe("Hi, Yuki!\n");
+});
+
+test("記号の前後の空白を取り除く", () => {
+  expect(run(["Yuki", "Hi", "  ?  "]).stdout).toBe("Hi, Yuki?\n");
+});
+
+test("記号は --repeat や --upper と一緒に使える", () => {
+  expect(run(["Yuki", "Hi", "?", "--upper", "--repeat", "2"]).stdout).toBe(
+    "Hi, YUKI?\n".repeat(2),
+  );
+});
+
 test("--repeat を付けない場合は --upper でも1行だけ表示する", () => {
   expect(run(["Yuki", "Hi", "--upper"]).stdout).toBe("Hi, YUKI!\n");
 });

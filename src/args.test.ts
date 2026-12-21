@@ -7,6 +7,7 @@ test("--upper を付けない場合は大文字にしない", () => {
     greeting: "Hi",
     upper: false,
     repeat: 1,
+    suffix: undefined,
   });
 });
 
@@ -20,6 +21,27 @@ test.each([
     greeting: "Hi",
     upper: true,
     repeat: 1,
+    suffix: undefined,
+  });
+});
+
+test("3つ目の値を記号として読み取る", () => {
+  expect(parseArgs(["Yuki", "Hi", "?"])).toEqual({
+    name: "Yuki",
+    greeting: "Hi",
+    suffix: "?",
+    upper: false,
+    repeat: 1,
+  });
+});
+
+test("オプションが間にあっても3つ目の値を記号として読み取る", () => {
+  expect(parseArgs(["Yuki", "--upper", "Hi", "--repeat", "2", "?"])).toEqual({
+    name: "Yuki",
+    greeting: "Hi",
+    suffix: "?",
+    upper: true,
+    repeat: 2,
   });
 });
 
@@ -29,6 +51,7 @@ test("--upper だけの場合は名前と言葉を指定しない", () => {
     greeting: undefined,
     upper: true,
     repeat: 1,
+    suffix: undefined,
   });
 });
 
@@ -38,6 +61,7 @@ test("--repeat の回数を読み取る", () => {
     greeting: undefined,
     upper: false,
     repeat: 3,
+    suffix: undefined,
   });
 });
 
@@ -51,6 +75,7 @@ test.each([
     greeting: "Hi",
     upper: false,
     repeat: 3,
+    suffix: undefined,
   });
 });
 
@@ -60,6 +85,7 @@ test("--repeat は --upper と一緒に使える", () => {
     greeting: undefined,
     upper: true,
     repeat: 2,
+    suffix: undefined,
   });
 });
 
