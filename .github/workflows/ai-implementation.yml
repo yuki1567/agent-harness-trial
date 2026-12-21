@@ -237,7 +237,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: bash .security/setup.sh
-      # 公式のActionは指示文と結果を決まった名前のファイルに書き、同時に動かすと衝突するため、直接使う
       - run: npm install -g @anthropic-ai/claude-code@2.1.352
       - run: bash .github/scripts/ai-review.sh "$RUNNER_TEMP/review"
         timeout-minutes: 60
