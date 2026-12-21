@@ -112,3 +112,33 @@ test("記号は --repeat や --upper と一緒に使える", () => {
 test("--repeat を付けない場合は --upper でも1行だけ表示する", () => {
   expect(run(["Yuki", "Hi", "--upper"]).stdout).toBe("Hi, YUKI!\n");
 });
+
+test.each([
+  ["記号を指定しない", ["Yuki", "Hi"]],
+  ["半角空白1つ", ["Yuki", "Hi", " "]],
+  ["半角空白だけ", ["Yuki", "Hi", "   "]],
+  ["!を明示する", ["Yuki", "Hi", "!"]],
+])("記号が%sの場合は!を使う", (_label, args) => {
+  const result = run(args);
+  expect(result.stdout).toBe("Hi, Yuki!\n");
+  expect(result.stderr).toBe("");
+  expect(result.status).toBe(0);
+});
+
+test.each([
+  ["前後", " ? "],
+  ["前だけ", "  ?"],
+  ["後ろだけ", "?  "],
+])("記号の%sの空白を取り除く", (_label, suffix) => {
+  const result = run(["Yuki", "Hi", suffix]);
+  expect(result.stdout).toBe("Hi, Yuki?\n");
+  expect(result.status).toBe(0);
+});
+
+test("?以外の記号も末尾に使える", () => {
+  expect(run(["Yuki", "Hi", "."]).stdout).toBe("Hi, Yuki.\n");
+});
+
+test("記号を指定しても名前と挨拶はそのまま使う", () => {
+  expect(run(["Taro", "Hello", "?"]).stdout).toBe("Hello, Taro?\n");
+});
