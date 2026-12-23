@@ -441,10 +441,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.publish.outputs.pr }}
           CI_FIXES: ${{ needs.prepare.outputs.ci_fixes }}
+      # GITHUB_TOKEN ではDraftに戻せない
       - if: steps.ci.outputs.next == 'fix' || steps.ci.outputs.next == 'stop'
         run: gh pr ready --undo "$PR"
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
           PR: ${{ needs.publish.outputs.pr }}
       - if: steps.ci.outputs.next == 'fix'
         run: |
