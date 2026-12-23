@@ -83,6 +83,7 @@ jobs:
       pull-requests: read
     outputs:
       reason: ${{ steps.pack.outputs.reason }}
+      limit: ${{ steps.limit.outputs.limit }}
       defects: ${{ steps.pack.outputs.defects }}
       check_fixes: ${{ steps.pack.outputs.check_fixes }}
     env:
@@ -318,6 +319,10 @@ jobs:
           path: ${{ runner.temp }}/ai-change
           retention-days: 1
           if-no-files-found: error
+      - id: limit
+        if: failure()
+        run: bash .github/scripts/ai-limit.sh "$RUNNER_TEMP/claude-execution-output.json" "$RUNNER_TEMP"/*.json.tmp
+        working-directory: ${{ runner.temp }}/clean
       # checkoutの後片付けが、Claudeの書き換えたGitの設定を読まないようにする
       - if: always()
         run: rm -rf .git
@@ -417,6 +422,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.publish.outputs.pr }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - id: limit
+        if: ${{ !cancelled() && steps.review.outcome == 'failure' }}
+        run: bash .github/scripts/ai-limit.sh "$RUNNER_TEMP/review/messages.json"
       - id: decide
         if: ${{ !cancelled() }}
         run: bash .github/scripts/ai-decide.sh "$RUNNER_TEMP/review/review.json"
@@ -477,13 +485,19 @@ jobs:
           CI_FIXES: ${{ needs.prepare.outputs.ci_fixes }}
       - if: ${{ !cancelled() && (steps.decide.outputs.next == 'stop' || steps.ci.outputs.next == 'stop' || steps.ci.outcome == 'failure') }}
         run: |
+          if [ -n "$LIMIT" ]; then
+            gh pr comment "$PR" --body "$LIMIT[実行ログ]($RUN_URL)"
+            exit
+          fi
           gh pr comment "$PR" --body "${REASON:-CIの結果を待てなかったため、自動修正はしていません。CIの結果を確かめてください。}
 
           人が判断して続けるときは、Actionsの「AI implementation」を、Issueの番号、直すもの、これまでの修正の回数を指定して実行してください。"
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.publish.outputs.pr }}
+          LIMIT: ${{ steps.limit.outputs.limit }}
           REASON: ${{ steps.decide.outputs.reason || steps.ci.outputs.reason }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
   report:
     needs: [prepare, implement, publish]
@@ -494,6 +508,10 @@ jobs:
       issues: write
     steps:
       - run: |
+          if [ -n "$LIMIT" ]; then
+            gh api "$API/comments" -f body="$LIMIT[実行ログ]($RUN_URL)" --silent
+            exit
+          fi
           gh api "$API/comments" -f body="自動実装を停止しました。
 
           ${REASON:-処理が失敗しました。ログを確認してください。}
@@ -504,6 +522,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           API: repos/${{ github.repository }}/issues/${{ github.event.issue.number || inputs.issue }}
+          LIMIT: ${{ needs.implement.outputs.limit }}
           NEXT: ${{ github.event_name == 'workflow_dispatch' && '解決したら、Actionsの「AI implementation」を同じ指定でもう一度実行してください。' || '解決したら `ai-ready` を付け直してください。作業ブランチが残っていれば、その続きから始まります。' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REASON: ${{ needs.prepare.outputs.reason || needs.implement.outputs.reason || needs.publish.outputs.reason }}

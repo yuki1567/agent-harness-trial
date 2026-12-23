@@ -7,10 +7,10 @@ fix_schema='{"type":"object","properties":{"changes":{"type":"string","descripti
 check_schema='{"type":"object","properties":{"results":{"type":"string","description":"項目ごとの期待した結果と実際の結果、追加したテスト（Markdown）"},"defects":{"type":"array","description":"見つかった不具合。なければ空の配列","items":{"type":"object","properties":{"steps":{"type":"string","description":"再現手順"},"expected":{"type":"string","description":"期待した結果"},"actual":{"type":"string","description":"実際の結果"}},"required":["steps","expected","actual"]}},"unverified":{"type":"string","description":"確かめられなかった項目と、仕様から期待する結果が決まらなかった点だけ（Markdown）。実装の動きの説明は書かない。なければ空文字"}},"required":["results","defects","unverified"]}'
 
 result() { jq -er "last(.[] | select(.type == \"result\")) | $2" "$1"; }
-# 公式のActionと同じ形（メッセージの配列）で保存し、まとめの処理を共通にする
+# --verbose を付けると、公式のActionと同じ形（メッセージの配列）になる
 ask() {
   local file=$1; shift
-  (cd "$GITHUB_WORKSPACE" && claude -p --settings "$SETTINGS" --permission-mode dontAsk --output-format json "$@") | jq -s . > "$file.tmp"
+  (cd "$GITHUB_WORKSPACE" && claude -p --settings "$SETTINGS" --permission-mode dontAsk --output-format json --verbose "$@") > "$file.tmp"
   mv "$file.tmp" "$file"
 }
 

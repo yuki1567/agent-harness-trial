@@ -21,7 +21,7 @@ mkdir "$code/.ai-review"
 git diff "HEAD...$PR_HEAD" > "$code/.ai-review/changes.diff"
 
 (cd "$code" && claude -p --model opus --restricted --tools Read,Grep,Glob --strict-mcp-config \
-  --permission-mode dontAsk --no-session-persistence --output-format json --json-schema "$schema") > "$out/review.json" <<<"PRをレビューしてください。見る観点は次のとおりです。
+  --permission-mode dontAsk --no-session-persistence --output-format json --verbose --json-schema "$schema") > "$out/messages.json" <<<"PRをレビューしてください。見る観点は次のとおりです。
 
 - 仕様：Issueの完了条件、要件、設計書、業務の流れ、画面の決まりを満たしているか
 - コード：動作の正しさ、読みやすさ、保守のしやすさ、プロジェクトの規約
@@ -41,6 +41,7 @@ git diff "HEAD...$PR_HEAD" > "$code/.ai-review/changes.diff"
 $TITLE
 
 $BODY" || true
+jq 'last(.[] | select(.type == "result"))' "$out/messages.json" > "$out/review.json" 2>/dev/null || true
 jq -c '{subtype, is_error, duration_ms, total_cost_usd}' "$out/review.json" 2>/dev/null || echo '結果なし'
 
 printf '## AIレビュー\n\n' > "$comment"
