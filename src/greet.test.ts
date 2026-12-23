@@ -78,3 +78,27 @@ test("大文字にすると文字数が増える名前も、変換前の文字�
 test("言葉の前後の空白を取り除く", () => {
   expect(greet("Yuki", "  Hi  ")).toBe("Hi, Yuki!");
 });
+
+test("名前の途中の空白も1文字と数える", () => {
+  expect(greet("abcdefghij klmnopqrs")).toBe("Hello, abcdefghij klmnopqrs!");
+  expect(() => greet("abcdefghij klmnopqrst")).toThrow();
+});
+
+test("前後の空白を除いて21文字ならエラーにする", () => {
+  expect(() => greet(`  ${"a".repeat(21)}  `)).toThrow();
+});
+
+test("日本語と英字が混ざっても1文字ずつ数える", () => {
+  expect(greet(`${"あ".repeat(10)}${"a".repeat(10)}`)).toBe(
+    `Hello, ${"あ".repeat(10)}${"a".repeat(10)}!`,
+  );
+  expect(() => greet(`${"あ".repeat(11)}${"a".repeat(10)}`)).toThrow();
+});
+
+test("UTF-8で21バイトになる日本語7文字は表示する", () => {
+  expect(greet("あ".repeat(7))).toBe(`Hello, ${"あ".repeat(7)}!`);
+});
+
+test("長い文章はエラーにする", () => {
+  expect(() => greet("a".repeat(150))).toThrow();
+});
