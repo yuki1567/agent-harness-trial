@@ -1,6 +1,7 @@
 export type ParsedArgs = {
   name: string | undefined;
   greeting: string | undefined;
+  mark: string | undefined;
   upper: boolean;
   repeat: number;
 };
@@ -27,5 +28,11 @@ export function parseArgs(args: string[]): ParsedArgs {
       positional.push(arg);
     }
   }
-  return { name: positional[0], greeting: positional[1], upper, repeat };
+  return {
+    name: positional[0],
+    greeting: positional[1],
+    mark: positional[2],
+    upper,
+    repeat,
+  };
 }

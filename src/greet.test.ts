@@ -45,3 +45,19 @@ test("大文字を指定して名前がない場合はWORLDになる", () => {
 test("言葉の前後の空白を取り除く", () => {
   expect(greet("Yuki", "  Hi  ")).toBe("Hi, Yuki!");
 });
+
+test("指定した記号で終わる", () => {
+  expect(greet("Yuki", "Hi", false, "?")).toBe("Hi, Yuki?");
+});
+
+test("記号を指定しない場合は!で終わる", () => {
+  expect(greet("Yuki", "Hi")).toBe("Hi, Yuki!");
+});
+
+test("記号が空白だけの場合は!で終わる", () => {
+  expect(greet("Yuki", "Hi", false, "   ")).toBe("Hi, Yuki!");
+});
+
+test("記号の前後の空白を取り除く", () => {
+  expect(greet("Yuki", "Hi", false, "  ?  ")).toBe("Hi, Yuki?");
+});

@@ -89,6 +89,24 @@ test.each([
   expect(result.status).toBe(1);
 });
 
+test("指定した記号で終わる挨拶を表示する", () => {
+  expect(run(["Yuki", "Hi", "?"]).stdout).toBe("Hi, Yuki?\n");
+});
+
+test("記号が空白だけの場合は!で終わる", () => {
+  expect(run(["Yuki", "Hi", "   "]).stdout).toBe("Hi, Yuki!\n");
+});
+
+test("記号の前後の空白を取り除く", () => {
+  expect(run(["Yuki", "Hi", "  ?  "]).stdout).toBe("Hi, Yuki?\n");
+});
+
+test("記号は --upper や --repeat と一緒に使える", () => {
+  expect(run(["Yuki", "Hi", "?", "--upper", "--repeat", "2"]).stdout).toBe(
+    "Hi, YUKI?\n".repeat(2),
+  );
+});
+
 test("--repeat を付けない場合は --upper でも1行だけ表示する", () => {
   expect(run(["Yuki", "Hi", "--upper"]).stdout).toBe("Hi, YUKI!\n");
 });
