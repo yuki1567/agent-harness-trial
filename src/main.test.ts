@@ -24,7 +24,7 @@ test("--repeat は --upper と一緒に使える", () => {
   );
 });
 
-test.each([["0"], ["11"], ["abc"]])(
+test.each([["0"], ["21"], ["abc"]])(
   "回数が %s のときは表示せずエラーで終わる",
   (value) => {
     const result = run(["Yuki", "--repeat", value]);
@@ -49,6 +49,7 @@ test("成功時は標準エラー出力に何も出さない", () => {
 test.each([
   ["1", 1],
   ["10", 10],
+  ["20", 20],
 ])("回数の境界 %s を受け付ける", (value, count) => {
   const result = run(["Yuki", "--repeat", value]);
   expect(result.stdout).toBe("Hello, Yuki!\n".repeat(count));
@@ -81,7 +82,7 @@ test.each([
   ["空文字", ["Yuki", "--repeat", ""]],
   ["回数の位置に名前", ["--repeat", "Yuki"]],
   ["回数の位置に別のオプション", ["Yuki", "--repeat", "--upper"]],
-  ["--upper と一緒の範囲外", ["Yuki", "--repeat", "11", "--upper"]],
+  ["--upper と一緒の範囲外", ["Yuki", "--repeat", "21", "--upper"]],
 ])("回数が不正（%s）のときは表示せずエラーで終わる", (_label, args) => {
   const result = run(args);
   expect(result.stdout).toBe("");

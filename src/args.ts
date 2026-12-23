@@ -19,8 +19,8 @@ export function parseArgs(args: string[]): ParsedArgs {
       if (value === undefined) {
         throw new Error("--repeat の後に回数を指定してください");
       }
-      if (!/^(?:[1-9]|10)$/.test(value)) {
-        throw new Error("--repeat には1から10までの整数を指定してください");
+      if (!/^(?:[1-9]|1[0-9]|20)$/.test(value)) {
+        throw new Error("--repeat には1から20までの整数を指定してください");
       }
       repeat = Number(value);
     } else if (arg !== undefined) {
