@@ -63,16 +63,22 @@ test("--repeat は --upper と一緒に使える", () => {
   });
 });
 
-test.each(["1", "10"])("回数の境界 %s を受け付ける", (value) => {
+test.each(["1", "10", "11", "20"])("回数の境界 %s を受け付ける", (value) => {
   expect(parseArgs(["--repeat", value]).repeat).toBe(Number(value));
 });
 
-test.each(["0", "11", "-1", "1.5", "abc", ""])(
+test.each(["0", "21", "-1", "1.5", "abc", ""])(
   "回数が %j のときはエラーにする",
   (value) => {
     expect(() => parseArgs(["Yuki", "--repeat", value])).toThrow();
   },
 );
+
+test("範囲外のときのメッセージの上限は20", () => {
+  expect(() => parseArgs(["--repeat", "21"])).toThrow(
+    "--repeat には1から20までの整数を指定してください",
+  );
+});
 
 test("回数がない場合はエラーにする", () => {
   expect(() => parseArgs(["Yuki", "--repeat"])).toThrow();
