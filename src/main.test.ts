@@ -102,3 +102,22 @@ test.each([
 test("--repeat を付けない場合は --upper でも1行だけ表示する", () => {
   expect(run(["Yuki", "Hi", "--upper"]).stdout).toBe("Hi, YUKI!\n");
 });
+
+test("回数が上限の途中の値（15）のときは15回表示する", () => {
+  const result = run(["Yuki", "--repeat", "15"]);
+  expect(result.stdout).toBe("Hello, Yuki!\n".repeat(15));
+  expect(result.status).toBe(0);
+});
+
+test.each([["0"], ["21"], ["100"], ["1.5"], ["abc"], [""]])(
+  "回数が %j のときのメッセージの上限は20で、10は含まない",
+  (value) => {
+    const result = run(["Yuki", "--repeat", value]);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toBe(
+      "--repeat には1から20までの整数を指定してください\n",
+    );
+    expect(result.stderr).not.toContain("10");
+    expect(result.status).toBe(1);
+  },
+);
