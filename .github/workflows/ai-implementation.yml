@@ -9,16 +9,26 @@ on:
         description: Issueの番号
         required: true
         type: number
-      review_fixes:
-        description: レビューの指摘の修正が何回目か
+      fix:
+        description: 直すもの
         required: true
         type: choice
-        options: ["1", "2"]
+        options: [review, ci]
+      review_fixes:
+        description: これまでにレビューの指摘を直した回数
+        required: true
+        type: choice
+        options: ["0", "1", "2"]
       check_fixes:
         description: これまでに動作検証の不具合を直した回数
         required: true
         type: choice
         options: ["0", "1", "2", "3"]
+      ci_fixes:
+        description: これまでにCIの失敗を直した回数
+        required: true
+        type: choice
+        options: ["0", "1", "2"]
 
 permissions: {}
 
@@ -41,8 +51,10 @@ jobs:
       issue: ${{ steps.prepare.outputs.issue }}
       title: ${{ steps.prepare.outputs.title }}
       body: ${{ steps.prepare.outputs.body }}
+      mode: ${{ steps.prepare.outputs.mode }}
       review_fixes: ${{ steps.prepare.outputs.review_fixes }}
       check_fixes: ${{ steps.prepare.outputs.check_fixes }}
+      ci_fixes: ${{ steps.prepare.outputs.ci_fixes }}
       check_fix_limit: ${{ steps.prepare.outputs.check_fix_limit }}
       reason: ${{ steps.prepare.outputs.reason }}
     steps:
@@ -56,14 +68,17 @@ jobs:
           ISSUE: ${{ github.event.issue.number || inputs.issue }}
           TITLE: ${{ github.event.issue.title }}
           BODY: ${{ github.event.issue.body }}
+          FIX: ${{ inputs.fix }}
           REVIEW_FIXES: ${{ inputs.review_fixes }}
           CHECK_FIXES: ${{ inputs.check_fixes }}
+          CI_FIXES: ${{ inputs.ci_fixes }}
 
   implement:
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
@@ -109,7 +124,7 @@ jobs:
         run: bash .github/scripts/ai-settings.sh
         working-directory: ${{ runner.temp }}/clean
       - id: plan
-        if: needs.prepare.outputs.review_fixes == '0'
+        if: needs.prepare.outputs.mode == 'new'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -129,7 +144,7 @@ jobs:
 
             ${{ needs.prepare.outputs.body }}
       - id: implement
-        if: needs.prepare.outputs.review_fixes == '0'
+        if: needs.prepare.outputs.mode == 'new'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -150,7 +165,7 @@ jobs:
             - 報告は短くまとめる。完了条件にない動きを選んだ場合は、変更内容に書く。環境が作った未追跡のファイルは書かなくてよい。
             - 報告は公開されるPRやIssueにそのまま載る。秘密の値を書かない。
       - name: Collect reviews
-        if: needs.prepare.outputs.review_fixes != '0'
+        if: needs.prepare.outputs.mode == 'review'
         run: |
           mkdir .ai-input
           echo /.ai-input/ >> .git/info/exclude
@@ -160,7 +175,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.prepare.outputs.pr }}
       - id: fix
-        if: needs.prepare.outputs.review_fixes != '0'
+        if: needs.prepare.outputs.mode == 'review'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -185,13 +200,47 @@ jobs:
             # Issue #${{ needs.prepare.outputs.issue }}: ${{ needs.prepare.outputs.title }}
 
             ${{ needs.prepare.outputs.body }}
+      - name: Collect CI failures
+        if: needs.prepare.outputs.mode == 'ci'
+        run: |
+          mkdir "$GITHUB_WORKSPACE/.ai-input"
+          echo /.ai-input/ >> "$GITHUB_WORKSPACE/.git/info/exclude"
+          bash .github/scripts/ai-ci-input.sh "$GITHUB_WORKSPACE/.ai-input/ci.md"
+        working-directory: ${{ runner.temp }}/clean
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.prepare.outputs.pr }}
+      - id: ci_fix
+        if: needs.prepare.outputs.mode == 'ci'
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          settings: ${{ steps.settings.outputs.settings }}
+          claude_args: |
+            --model ${{ needs.prepare.outputs.ci_fixes == '1' && 'sonnet' || 'opus' }} --permission-mode dontAsk
+            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"changes":{"type":"string","description":"変更内容（Markdown）"},"unverified":{"type":"string","description":"確認できなかったことと、コミットしなかった変更だけ（Markdown）。なければ空文字"}},"required":["blocked","changes","unverified"]}'
+          prompt: |
+            次のIssueを実装したPRで、CIが失敗しました。`.ai-input/ci.md` に、失敗したチェック、ログの末尾、このPRの過去のCIの失敗と修正の記録があります。原因を調べて直してください。
+
+            - 先に、手元で同じ検査を実行して失敗を再現する。
+            - 原因がこの変更ではなく、外部のサービスの障害やCIの設定・実行環境にある場合や、直すのに人間の判断が必要な場合は、直さずに理由を報告する。
+            - テストの期待値は完了条件と設計書から決め、実装に合わせて変えない。
+            - 変更が影響する範囲のLint、型チェック、テストを実行する。
+            - 必要な変更は、意味のまとまりごとにすべてコミットする。関係のない変更や生成物を含めない。pushはこの後の処理が行う。
+            - 共通ハーネス、`.github/`、Claudeへの指示や設定のファイルを変えると公開されない。変更が必要なら、変更せずに理由を報告する。
+            - 報告は短くまとめる。報告は公開されるPRにそのまま載る。秘密の値を書かない。
+
+            # Issue #${{ needs.prepare.outputs.issue }}: ${{ needs.prepare.outputs.title }}
+
+            ${{ needs.prepare.outputs.body }}
       # 次の会話が同じファイルに上書きする。環境変数で渡すと、検査前の報告が公開ログに出る
       - id: work
         run: |
           cp "$EXECUTION_FILE" "$RUNNER_TEMP/implement.json"
           echo "done=$(jq 'last(.[] | select(.type == "result")).structured_output.blocked == ""' "$RUNNER_TEMP/implement.json")" >> "$GITHUB_OUTPUT"
         env:
-          EXECUTION_FILE: ${{ steps.implement.outputs.execution_file || steps.fix.outputs.execution_file }}
+          EXECUTION_FILE: ${{ steps.implement.outputs.execution_file || steps.fix.outputs.execution_file || steps.ci_fix.outputs.execution_file }}
       - id: expect
         if: steps.work.outputs.done == 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
@@ -311,7 +360,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
       - id: pr
-        if: needs.prepare.outputs.review_fixes == '0'
+        if: needs.prepare.outputs.mode == 'new'
         run: |
           printf '\nCloses #%s\n' "$ISSUE" >> "$RUNNER_TEMP/ai-change/pr.md"
           url=$(gh pr create --draft --base "$DEFAULT_BRANCH" --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/ai-change/pr.md")
@@ -321,19 +370,19 @@ jobs:
           ISSUE: ${{ needs.prepare.outputs.issue }}
           TITLE: ${{ needs.prepare.outputs.title }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-      - if: needs.prepare.outputs.review_fixes != '0'
+      - if: needs.prepare.outputs.mode != 'new'
         run: |
-          { printf '## AIによる修正（レビューの指摘、%s回目）\n\n' "$ROUND"; cat "$RUNNER_TEMP/ai-change/pr.md"; } > "$RUNNER_TEMP/comment.md"
+          { printf '## AIによる修正（%s回目）\n\n' "$ROUND"; cat "$RUNNER_TEMP/ai-change/pr.md"; } > "$RUNNER_TEMP/comment.md"
           gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment.md"
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.prepare.outputs.pr }}
-          ROUND: ${{ needs.prepare.outputs.review_fixes }}
+          ROUND: ${{ needs.prepare.outputs.mode == 'ci' && format('CIの失敗、{0}', needs.prepare.outputs.ci_fixes) || format('レビューの指摘、{0}', needs.prepare.outputs.review_fixes) }}
 
   review:
     needs: [prepare, implement, publish]
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 140
     permissions:
       actions: write
       contents: read
@@ -384,23 +433,52 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           PR: ${{ needs.publish.outputs.pr }}
-      - if: steps.decide.outputs.next == 'fix'
-        run: gh workflow run ai-implementation.yml --ref "$DEFAULT_BRANCH" -f issue="$ISSUE" -f review_fixes="$((REVIEW_FIXES + 1))" -f check_fixes="$CHECK_FIXES"
+      - id: ci
+        if: steps.decide.outputs.next == 'ready'
+        run: bash .github/scripts/ai-wait-ci.sh
+        timeout-minutes: 60
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.publish.outputs.pr }}
+          CI_FIXES: ${{ needs.prepare.outputs.ci_fixes }}
+      - if: steps.ci.outputs.next == 'fix' || steps.ci.outputs.next == 'stop'
+        run: gh pr ready --undo "$PR"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.publish.outputs.pr }}
+      - if: steps.ci.outputs.next == 'fix'
+        run: |
+          gh pr comment "$PR" --body "## CIの失敗
+
+          失敗したチェック：$FAILED
+
+          Draftに戻して、自動で直します。[実行ログ]($RUN_URL)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.publish.outputs.pr }}
+          FAILED: ${{ steps.ci.outputs.failed }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - if: steps.decide.outputs.next == 'fix' || steps.ci.outputs.next == 'fix'
+        run: |
+          gh workflow run ai-implementation.yml --ref "$DEFAULT_BRANCH" -f issue="$ISSUE" -f fix="$FIX" \
+            -f review_fixes="$REVIEW_FIXES" -f check_fixes="$CHECK_FIXES" -f ci_fixes="$CI_FIXES"
         env:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           ISSUE: ${{ needs.prepare.outputs.issue }}
+          FIX: ${{ steps.ci.outputs.next == 'fix' && 'ci' || 'review' }}
           REVIEW_FIXES: ${{ needs.prepare.outputs.review_fixes }}
           CHECK_FIXES: ${{ needs.implement.outputs.check_fixes }}
-      - if: steps.decide.outputs.next == 'stop'
+          CI_FIXES: ${{ needs.prepare.outputs.ci_fixes }}
+      - if: ${{ !cancelled() && (steps.decide.outputs.next == 'stop' || steps.ci.outputs.next == 'stop' || steps.ci.outcome == 'failure') }}
         run: |
-          gh pr comment "$PR" --body "$REASON
+          gh pr comment "$PR" --body "${REASON:-CIの結果を待てなかったため、自動修正はしていません。CIの結果を確かめてください。}
 
-          人が判断して続けるときは、Actionsの「AI implementation」を、Issueの番号と修正の回数を指定して実行してください。"
+          人が判断して続けるときは、Actionsの「AI implementation」を、Issueの番号、直すもの、これまでの修正の回数を指定して実行してください。"
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.publish.outputs.pr }}
-          REASON: ${{ steps.decide.outputs.reason }}
+          REASON: ${{ steps.decide.outputs.reason || steps.ci.outputs.reason }}
 
   report:
     needs: [prepare, implement, publish]
