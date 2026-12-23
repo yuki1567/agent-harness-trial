@@ -61,3 +61,11 @@ test("記号が空白だけの場合は!で終わる", () => {
 test("記号の前後の空白を取り除く", () => {
   expect(greet("Yuki", "Hi", false, "  ?  ")).toBe("Hi, Yuki?");
 });
+
+test.each([
+  ["?以外の記号", ".", "Hi, Yuki."],
+  ["前だけの空白", " ?", "Hi, Yuki?"],
+  ["後ろだけの空白", "? ", "Hi, Yuki?"],
+])("記号: %s", (_label, mark, expected) => {
+  expect(greet("Yuki", "Hi", false, mark)).toBe(expected);
+});

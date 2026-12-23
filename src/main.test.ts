@@ -110,3 +110,17 @@ test("記号は --upper や --repeat と一緒に使える", () => {
 test("--repeat を付けない場合は --upper でも1行だけ表示する", () => {
   expect(run(["Yuki", "Hi", "--upper"]).stdout).toBe("Hi, YUKI!\n");
 });
+
+test.each([
+  ["?以外の記号", ".", "Hi, Yuki.\n"],
+  ["前だけの空白", " ?", "Hi, Yuki?\n"],
+  ["後ろだけの空白", "? ", "Hi, Yuki?\n"],
+])("記号: %s", (_label, mark, expected) => {
+  const result = run(["Yuki", "Hi", mark]);
+  expect(result.stdout).toBe(expected);
+  expect(result.status).toBe(0);
+});
+
+test("名前と言葉だけを指定した場合は!で終わる", () => {
+  expect(run(["Taro", "Hello"]).stdout).toBe("Hello, Taro!\n");
+});
