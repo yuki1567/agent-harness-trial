@@ -92,3 +92,13 @@ test.each([
 test("--repeat を付けない場合は --upper でも1行だけ表示する", () => {
   expect(run(["Yuki", "Hi", "--upper"]).stdout).toBe("Hi, YUKI!\n");
 });
+
+test("名前の中で続いた空白を1つにまとめて表示する", () => {
+  expect(run(["Yuki   Tanaka"]).stdout).toBe("Hello, Yuki Tanaka!\n");
+});
+
+test("--upper と一緒でも続いた空白を1つにまとめる", () => {
+  expect(run(["Yuki   Tanaka", "--upper"]).stdout).toBe(
+    "Hello, YUKI TANAKA!\n",
+  );
+});

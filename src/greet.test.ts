@@ -45,3 +45,16 @@ test("大文字を指定して名前がない場合はWORLDになる", () => {
 test("言葉の前後の空白を取り除く", () => {
   expect(greet("Yuki", "  Hi  ")).toBe("Hi, Yuki!");
 });
+
+test("名前の中で続いた半角の空白を1つにまとめる", () => {
+  expect(greet("Yuki   Tanaka")).toBe("Hello, Yuki Tanaka!");
+  expect(greet("  Yuki   Tanaka  ")).toBe("Hello, Yuki Tanaka!");
+});
+
+test("空白が続いていない名前はそのまま表示する", () => {
+  expect(greet("Yuki Tanaka")).toBe("Hello, Yuki Tanaka!");
+});
+
+test("大文字を指定しても続いた空白を1つにまとめる", () => {
+  expect(greet("Yuki   Tanaka", undefined, true)).toBe("Hello, YUKI TANAKA!");
+});
