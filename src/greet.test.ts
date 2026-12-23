@@ -45,3 +45,15 @@ test("大文字を指定して名前がない場合はWORLDになる", () => {
 test("言葉の前後の空白を取り除く", () => {
   expect(greet("Yuki", "  Hi  ")).toBe("Hi, Yuki!");
 });
+
+test("小文字を指定すると名前を小文字で表示し言葉はそのまま", () => {
+  expect(greet("YuKI", "Hi", false, true)).toBe("Hi, yuki!");
+});
+
+test("小文字を指定しても空白は取り除かれる", () => {
+  expect(greet("  YUKI  ", undefined, false, true)).toBe("Hello, yuki!");
+});
+
+test("小文字を指定して名前がない場合はworldになる", () => {
+  expect(greet(undefined, undefined, false, true)).toBe("Hello, world!");
+});

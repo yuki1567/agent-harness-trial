@@ -2,17 +2,21 @@ export type ParsedArgs = {
   name: string | undefined;
   greeting: string | undefined;
   upper: boolean;
+  lower: boolean;
   repeat: number;
 };
 
 export function parseArgs(args: string[]): ParsedArgs {
   const positional: string[] = [];
   let upper = false;
+  let lower = false;
   let repeat = 1;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--upper") {
       upper = true;
+    } else if (arg === "--lower") {
+      lower = true;
     } else if (arg === "--repeat") {
       i++;
       const value = args[i];
@@ -27,5 +31,14 @@ export function parseArgs(args: string[]): ParsedArgs {
       positional.push(arg);
     }
   }
-  return { name: positional[0], greeting: positional[1], upper, repeat };
+  if (upper && lower) {
+    throw new Error("--upper と --lower は一緒に指定できません");
+  }
+  return {
+    name: positional[0],
+    greeting: positional[1],
+    upper,
+    lower,
+    repeat,
+  };
 }

@@ -6,6 +6,7 @@ test("--upper を付けない場合は大文字にしない", () => {
     name: "Yuki",
     greeting: "Hi",
     upper: false,
+    lower: false,
     repeat: 1,
   });
 });
@@ -19,6 +20,7 @@ test.each([
     name: "Yuki",
     greeting: "Hi",
     upper: true,
+    lower: false,
     repeat: 1,
   });
 });
@@ -28,6 +30,7 @@ test("--upper だけの場合は名前と言葉を指定しない", () => {
     name: undefined,
     greeting: undefined,
     upper: true,
+    lower: false,
     repeat: 1,
   });
 });
@@ -37,6 +40,7 @@ test("--repeat の回数を読み取る", () => {
     name: "Yuki",
     greeting: undefined,
     upper: false,
+    lower: false,
     repeat: 3,
   });
 });
@@ -50,6 +54,7 @@ test.each([
     name: "Yuki",
     greeting: "Hi",
     upper: false,
+    lower: false,
     repeat: 3,
   });
 });
@@ -59,6 +64,7 @@ test("--repeat は --upper と一緒に使える", () => {
     name: "Yuki",
     greeting: undefined,
     upper: true,
+    lower: false,
     repeat: 2,
   });
 });
@@ -77,3 +83,37 @@ test.each(["0", "11", "-1", "1.5", "abc", ""])(
 test("回数がない場合はエラーにする", () => {
   expect(() => parseArgs(["Yuki", "--repeat"])).toThrow();
 });
+
+test.each([
+  ["先頭", ["--lower", "Yuki", "Hi"]],
+  ["途中", ["Yuki", "--lower", "Hi"]],
+  ["末尾", ["Yuki", "Hi", "--lower"]],
+])("--lower は%sに書いてもよい", (_position, args) => {
+  expect(parseArgs(args)).toEqual({
+    name: "Yuki",
+    greeting: "Hi",
+    upper: false,
+    lower: true,
+    repeat: 1,
+  });
+});
+
+test("--lower は --repeat と一緒に使える", () => {
+  expect(parseArgs(["--lower", "Yuki", "--repeat", "2"])).toEqual({
+    name: "Yuki",
+    greeting: undefined,
+    upper: false,
+    lower: true,
+    repeat: 2,
+  });
+});
+
+test.each([
+  ["--upper が先", ["--upper", "--lower"]],
+  ["--lower が先", ["--lower", "Yuki", "--upper"]],
+])(
+  "--upper と --lower を一緒に指定するとエラーにする（%s）",
+  (_label, args) => {
+    expect(() => parseArgs(args)).toThrow();
+  },
+);

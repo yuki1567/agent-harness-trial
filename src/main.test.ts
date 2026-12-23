@@ -92,3 +92,39 @@ test.each([
 test("--repeat を付けない場合は --upper でも1行だけ表示する", () => {
   expect(run(["Yuki", "Hi", "--upper"]).stdout).toBe("Hi, YUKI!\n");
 });
+
+test("--lower を付けると名前だけ小文字で表示する", () => {
+  const result = run(["YUKI", "HI", "--lower"]);
+  expect(result.stdout).toBe("HI, yuki!\n");
+  expect(result.stderr).toBe("");
+  expect(result.status).toBe(0);
+});
+
+test("--lower を付けない場合は名前を変えない", () => {
+  expect(run(["YUKI", "Hi"]).stdout).toBe("Hi, YUKI!\n");
+});
+
+test.each([
+  ["先頭", ["--lower", "--repeat", "3", "YUKI"]],
+  ["途中", ["--repeat", "3", "--lower", "YUKI"]],
+  ["末尾", ["--repeat", "3", "YUKI", "--lower"]],
+])("--lower が%sでも --repeat と一緒に使える", (_position, args) => {
+  const result = run(args);
+  expect(result.stdout).toBe("Hello, yuki!\n".repeat(3));
+  expect(result.stderr).toBe("");
+  expect(result.status).toBe(0);
+});
+
+test.each([
+  ["--upper が先", ["Yuki", "--upper", "--lower"]],
+  ["--lower が先", ["Yuki", "--lower", "--upper"]],
+  ["--repeat と一緒", ["Yuki", "--lower", "--upper", "--repeat", "3"]],
+])(
+  "--upper と --lower を一緒に指定すると表示せずエラーで終わる（%s）",
+  (_label, args) => {
+    const result = run(args);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).not.toBe("");
+    expect(result.status).toBe(1);
+  },
+);
