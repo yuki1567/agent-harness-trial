@@ -50,6 +50,7 @@ test.each([
   ["1", 1],
   ["10", 10],
   ["11", 11],
+  ["15", 15],
   ["20", 20],
 ])("回数の境界 %s を受け付ける", (value, count) => {
   const result = run(["Yuki", "--repeat", value]);
@@ -104,7 +105,7 @@ test("--repeat を付けない場合は --upper でも1行だけ表示する", (
   expect(run(["Yuki", "Hi", "--upper"]).stdout).toBe("Hi, YUKI!\n");
 });
 
-test.each(["0", "100", "1.5", "abc"])(
+test.each(["0", "100", "99999999999999999999", "1.5", "20.5", "abc"])(
   "回数が %s のときも上限20のメッセージを出して終了コード1で終わる",
   (value) => {
     const result = run(["Yuki", "--repeat", value]);
