@@ -58,3 +58,19 @@ test("空白が続いていない名前はそのまま表示する", () => {
 test("大文字を指定しても続いた空白を1つにまとめる", () => {
   expect(greet("Yuki   Tanaka", undefined, true)).toBe("Hello, YUKI TANAKA!");
 });
+
+test.each([
+  ["空白2つ", "Yuki  Tanaka", "Hello, Yuki Tanaka!"],
+  ["続く箇所が複数", "A  B   C", "Hello, A B C!"],
+  ["空白なし", "Yuki", "Hello, Yuki!"],
+])("名前の空白の境界（%s）", (_label, name, expected) => {
+  expect(greet(name)).toBe(expected);
+});
+
+test.each([
+  ["空白2つ", "Yuki  Tanaka"],
+  ["空白3つ", "Yuki   Tanaka"],
+  ["空白1つ", "Yuki Tanaka"],
+])("大文字を指定した名前の空白（%s）は同じ表示になる", (_label, name) => {
+  expect(greet(name, undefined, true)).toBe("Hello, YUKI TANAKA!");
+});

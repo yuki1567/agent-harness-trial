@@ -102,3 +102,21 @@ test("--upper と一緒でも続いた空白を1つにまとめる", () => {
     "Hello, YUKI TANAKA!\n",
   );
 });
+
+test.each([
+  ["空白2つ", "Yuki  Tanaka"],
+  ["空白1つ", "Yuki Tanaka"],
+])("--upper と名前の空白（%s）は同じ表示になる", (_label, name) => {
+  const result = run([name, "--upper"]);
+  expect(result.stdout).toBe("Hello, YUKI TANAKA!\n");
+  expect(result.status).toBe(0);
+});
+
+test.each([
+  ["空白なし", "Yuki", "Hello, Yuki!\n"],
+  ["空白1つ", "Yuki Tanaka", "Hello, Yuki Tanaka!\n"],
+  ["空白2つ", "Yuki  Tanaka", "Hello, Yuki Tanaka!\n"],
+  ["続く箇所が複数", "A  B   C", "Hello, A B C!\n"],
+])("名前の空白の境界（%s）", (_label, name, expected) => {
+  expect(run([name]).stdout).toBe(expected);
+});
