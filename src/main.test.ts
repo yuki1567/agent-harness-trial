@@ -93,3 +93,24 @@ test.each([
 test("--repeat を付けない場合は --upper でも1行だけ表示する", () => {
   expect(run(["Yuki", "Hi", "--upper"]).stdout).toBe("Hi, YUKI!\n");
 });
+
+test.each([
+  ["11", 11],
+  ["15", 15],
+])("前の上限を超える回数 %s も受け付ける", (value, count) => {
+  const result = run(["Yuki", "--repeat", value]);
+  expect(result.stdout).toBe("Hello, Yuki!\n".repeat(count));
+  expect(result.stderr).toBe("");
+  expect(result.status).toBe(0);
+});
+
+test.each(["0", "21", "100", "1.5", "abc"])(
+  "回数が %s のときのエラーメッセージの上限は20である",
+  (value) => {
+    const result = run(["Yuki", "--repeat", value]);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("1から20までの整数");
+    expect(result.stderr).not.toContain("10");
+    expect(result.status).toBe(1);
+  },
+);
