@@ -6,6 +6,6 @@ export function greet(
 ): string {
   const trimmedName = name?.trim() || "World";
   const trimmedGreeting = greeting?.trim() || "Hello";
-  const trimmedSuffix = suffix?.trim() || "!";
+  const trimmedSuffix = suffix || "!";
   return `${trimmedGreeting}, ${upper ? trimmedName.toUpperCase() : trimmedName}${trimmedSuffix}`;
 }
