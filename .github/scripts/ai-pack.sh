@@ -21,15 +21,26 @@ fi
 
 git fetch --no-tags "$GITHUB_WORKSPACE" HEAD:refs/ai/result
 head=$(git rev-parse refs/ai/result)
-[ "$head" != "$BASE" ] || stop '変更がありませんでした'
+if [ "$head" = "$BASE" ]; then
+  changes=$(jq -r .changes <<<"$implemented")
+  scan <<<"$changes"
+  stop "$(printf '変更がありませんでした。\n\n%s' "$changes")"
+fi
 
 checked=$(report "$CHECK_FILE")
-jq -nr --argjson i "$implemented" --argjson c "$checked" '
+shopt -s nullglob
+fixed=$(for file in "$FIX_DIR"/fix-*.json; do report "$file"; done | jq -sc .)
+{
+  echo "defects=$(jq '.defects != ""' <<<"$checked")"
+  echo "check_fixes=$((CHECK_FIXES + $(jq length <<<"$fixed")))"
+} >> "$GITHUB_OUTPUT"
+jq -nr --argjson i "$implemented" --argjson c "$checked" --argjson f "$fixed" '
   def text: map(select(. != "")) | if . == [] then "なし" else join("\n\n") end;
   "## 変更内容\n\n\($i.changes)\n",
+  if $f == [] then empty else "## 動作検証の後の修正\n\n\($f | map(.changes) | join("\n\n"))\n" end,
   "## 見つかった不具合\n\n\([$c.defects] | text)\n",
   "## 動作検証の結果\n\n\($c.results)\n",
-  "## 確認できなかったこと\n\n\([$i.unverified, $c.unverified] | text)"
+  "## 確認できなかったこと\n\n\([$i.unverified, $c.unverified] + ($f | map(.unverified)) | text)"
 ' > "$out/pr.md"
 scan < "$out/pr.md"
 
