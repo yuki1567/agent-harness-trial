@@ -103,3 +103,15 @@ test("範囲外のときは上限20のメッセージを標準エラー出力に
 test("--repeat を付けない場合は --upper でも1行だけ表示する", () => {
   expect(run(["Yuki", "Hi", "--upper"]).stdout).toBe("Hi, YUKI!\n");
 });
+
+test.each(["0", "100", "1.5", "abc"])(
+  "回数が %s のときも上限20のメッセージを出して終了コード1で終わる",
+  (value) => {
+    const result = run(["Yuki", "--repeat", value]);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toBe(
+      "--repeat には1から20までの整数を指定してください\n",
+    );
+    expect(result.status).toBe(1);
+  },
+);
