@@ -27,10 +27,12 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           files=$(git diff --name-only HEAD^1 HEAD)
-          if grep -q '^src/' <<<"$files" && ! grep -qx CHANGELOG.md <<<"$files"; then
-            echo 'src/ を変えたPRは、CHANGELOG.md に変更内容を1行書いてください'
+          if grep -q '^src/' <<<"$files" && ! git diff HEAD^1 HEAD -- CHANGELOG.md | grep -qE "^\+.*#$PR([^0-9]|$)"; then
+            echo "src/ を変えたPRは、CHANGELOG.md にこのPRの番号（#$PR）を含む行を書いてください"
             exit 1
           fi
+        env:
+          PR: ${{ github.event.pull_request.number }}
       - uses: ./.github/actions/project-setup
       - run: pnpm lint
       - run: pnpm typecheck
