@@ -269,7 +269,7 @@ jobs:
           claude_args: |
             --model sonnet --permission-mode dontAsk
             --resume ${{ steps.expect.outputs.session_id }}
-            --json-schema '{"type":"object","properties":{"results":{"type":"string","description":"項目ごとの期待した結果と実際の結果、追加したテスト（Markdown）"},"defects":{"type":"string","description":"見つかった不具合の再現手順、期待した結果、実際の結果（Markdown）。なければ空文字"},"unverified":{"type":"string","description":"確かめられなかった項目と、仕様から期待する結果が決まらなかった点だけ（Markdown）。実装の動きの説明は書かない。なければ空文字"}},"required":["results","defects","unverified"]}'
+            --json-schema '{"type":"object","properties":{"results":{"type":"string","description":"項目ごとの期待した結果と実際の結果、追加したテスト（Markdown）"},"defects":{"type":"array","description":"見つかった不具合。なければ空の配列","items":{"type":"object","properties":{"steps":{"type":"string","description":"再現手順"},"expected":{"type":"string","description":"期待した結果"},"actual":{"type":"string","description":"実際の結果"}},"required":["steps","expected","actual"]}},"unverified":{"type":"string","description":"確かめられなかった項目と、仕様から期待する結果が決まらなかった点だけ（Markdown）。実装の動きの説明は書かない。なければ空文字"}},"required":["results","defects","unverified"]}'
           prompt: |
             決めた項目を、実際に動かして確かめてください。ここからはコードとテストを読んでかまいません。
 
@@ -283,7 +283,7 @@ jobs:
         if: steps.check.outcome == 'success'
         run: |
           cp "$EXECUTION_FILE" "$RUNNER_TEMP/check.json"
-          echo "defects=$(jq 'last(.[] | select(.type == "result")).structured_output.defects != ""' "$RUNNER_TEMP/check.json")" >> "$GITHUB_OUTPUT"
+          echo "defects=$(jq 'last(.[] | select(.type == "result")).structured_output.defects != []' "$RUNNER_TEMP/check.json")" >> "$GITHUB_OUTPUT"
         env:
           EXECUTION_FILE: ${{ steps.check.outputs.execution_file }}
       - name: Fix defects
