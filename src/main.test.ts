@@ -89,6 +89,29 @@ test.each([
   expect(result.status).toBe(1);
 });
 
+test("20文字の名前は --upper と --repeat でも表示する", () => {
+  const result = run(["a".repeat(20), "--upper", "--repeat", "2"]);
+  expect(result.stdout).toBe(`Hello, ${"A".repeat(20)}!\n`.repeat(2));
+  expect(result.stderr).toBe("");
+  expect(result.status).toBe(0);
+});
+
+test.each([
+  ["英数字", "a".repeat(21), []],
+  ["日本語", "あ".repeat(21), []],
+  ["--upper", "a".repeat(21), ["--upper"]],
+  ["--repeat", "a".repeat(21), ["--repeat", "3"]],
+  ["--upper と --repeat", "a".repeat(21), ["--upper", "--repeat", "3"]],
+])(
+  "名前が21文字（%s）のときは表示せずエラーで終わる",
+  (_label, name, options) => {
+    const result = run([name, ...options]);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).not.toBe("");
+    expect(result.status).toBe(1);
+  },
+);
+
 test("--repeat を付けない場合は --upper でも1行だけ表示する", () => {
   expect(run(["Yuki", "Hi", "--upper"]).stdout).toBe("Hi, YUKI!\n");
 });

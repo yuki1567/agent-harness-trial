@@ -42,6 +42,39 @@ test("大文字を指定して名前がない場合はWORLDになる", () => {
   expect(greet(undefined, undefined, true)).toBe("Hello, WORLD!");
 });
 
+test("20文字の名前は表示する", () => {
+  expect(greet("a".repeat(20))).toBe(`Hello, ${"a".repeat(20)}!`);
+});
+
+test("前後の空白を除いて20文字なら表示する", () => {
+  expect(greet(`  ${"a".repeat(20)}  `)).toBe(`Hello, ${"a".repeat(20)}!`);
+});
+
+test("21文字の名前はエラーにする", () => {
+  expect(() => greet("a".repeat(21))).toThrow();
+});
+
+test("日本語は1文字を1文字と数える", () => {
+  expect(greet("あ".repeat(20))).toBe(`Hello, ${"あ".repeat(20)}!`);
+  expect(() => greet("あ".repeat(21))).toThrow();
+});
+
+test("2つのUTF-16単位でできた文字も1文字と数える", () => {
+  expect(greet("𠮷".repeat(20))).toBe(`Hello, ${"𠮷".repeat(20)}!`);
+  expect(() => greet("𠮷".repeat(21))).toThrow();
+});
+
+test("大文字を指定しても同じ基準で判定する", () => {
+  expect(greet("a".repeat(20), undefined, true)).toBe(
+    `Hello, ${"A".repeat(20)}!`,
+  );
+  expect(() => greet("a".repeat(21), undefined, true)).toThrow();
+});
+
+test("大文字にすると文字数が増える名前も、変換前の文字数で判定する", () => {
+  expect(() => greet("ß".repeat(20), undefined, true)).not.toThrow();
+});
+
 test("言葉の前後の空白を取り除く", () => {
   expect(greet("Yuki", "  Hi  ")).toBe("Hi, Yuki!");
 });
