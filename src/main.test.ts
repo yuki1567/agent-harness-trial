@@ -128,3 +128,21 @@ test.each([
     expect(result.status).toBe(1);
   },
 );
+
+test.each([
+  ["大文字と小文字が混ざる", ["Alice", "--lower"], "Hello, alice!\n"],
+  ["すべて小文字", ["carol", "--lower"], "Hello, carol!\n"],
+  ["数字と記号を含む", ["R2-D2", "--lower"], "Hello, r2-d2!\n"],
+  ["空白を含む", ["Mary Ann", "--lower"], "Hello, mary ann!\n"],
+])("--lower は英字だけを小文字にする（%s）", (_label, args, expected) => {
+  const result = run(args);
+  expect(result.stdout).toBe(expected);
+  expect(result.stderr).toBe("");
+  expect(result.status).toBe(0);
+});
+
+test("--lower と --repeat 1 は1行だけ表示する", () => {
+  const result = run(["Alice", "--lower", "--repeat", "1"]);
+  expect(result.stdout).toBe("Hello, alice!\n");
+  expect(result.status).toBe(0);
+});
