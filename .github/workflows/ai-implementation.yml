@@ -180,6 +180,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          allowed_bots: github-actions
           settings: ${{ steps.settings.outputs.settings }}
           claude_args: |
             --model ${{ needs.prepare.outputs.review_fixes == '1' && 'sonnet' || 'opus' }} --permission-mode dontAsk
@@ -216,6 +217,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          allowed_bots: github-actions
           settings: ${{ steps.settings.outputs.settings }}
           claude_args: |
             --model ${{ needs.prepare.outputs.ci_fixes == '1' && 'sonnet' || 'opus' }} --permission-mode dontAsk
@@ -247,6 +249,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          allowed_bots: github-actions
           settings: ${{ steps.settings.outputs.settings }}
           claude_args: --model opus --permission-mode dontAsk --disallowedTools Edit,Write
           prompt: |
@@ -265,6 +268,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          allowed_bots: github-actions
           settings: ${{ steps.settings.outputs.settings }}
           claude_args: |
             --model sonnet --permission-mode dontAsk
