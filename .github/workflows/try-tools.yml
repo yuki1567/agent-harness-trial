@@ -76,21 +76,25 @@ jobs:
         with:
           name: captures
           path: captures
-      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        id: bot
-        with:
-          client-id: ${{ vars.AI_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.AI_BOT_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-      - run: |
-          args=()
-          for file in captures/*.png captures/*.webm; do args+=(--attach "$file"); done
-          failed=
-          GH_TOKEN=$STANDARD gh pr comment "$PR" --body '撮影した画面と操作の動画です（標準の権限）。' "${args[@]}" || failed=1
-          GH_TOKEN=$BOT gh pr comment "$PR" --body '撮影した画面と操作の動画です（Botの権限）。' "${args[@]}" || failed=1
-          [ -z "$failed" ]
+      - name: Publish captures
+        run: |
+          gh extension install github/gh-pr-artifact --pin v0.5.1
+          cat > report.md <<'EOF'
+          ## 名前を入れて「表示」を押す
+
+          あいさつが表示された画面：
+
+          ![あいさつが表示された画面](captures/script.png)
+
+          操作の流れ：
+
+          ![操作の流れ](captures/script.webm)
+          EOF
+          gh pr-artifact publish "$PR" --name 動作検証 --body-file report.md \
+            --attach captures/script.png --attach captures/script.webm | tee result.tsv
+          number=$(cut -f2 result.tsv)
+          gh pr-artifact view "$PR" "$number" --json body --jq .body > comment.md
+          gh pr comment "$PR" --body-file comment.md
         env:
-          STANDARD: ${{ github.token }}
-          BOT: ${{ steps.bot.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.html_url }}
