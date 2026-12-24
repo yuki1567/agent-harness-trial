@@ -1,0 +1,85 @@
+name: Try tools
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions: {}
+
+jobs:
+  capture:
+    if: github.head_ref == 'trial/cli-tools' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      TOOLS: ${{ github.workspace }}/../tools
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../browsers
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          mkdir -p "$TOOLS"
+          npm install --prefix "$TOOLS" --ignore-scripts --no-audit --no-fund @playwright/cli@0.1.27 ctx7@0.13.8
+          "$TOOLS/node_modules/.bin/playwright-cli" install-browser chromium --with-deps
+          npm install -g @anthropic-ai/claude-code@2.1.352
+      - name: Prepare sandbox
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bubblewrap socat
+          sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+          sudo tee /etc/apparmor.d/bwrap >/dev/null <<'EOF'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+            include if exists <local/bwrap>
+          }
+          EOF
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap
+          bwrap --unshare-user --dev-bind / / unshare --user --map-root-user true
+      - id: settings
+        run: bash .github/scripts/ai-settings.sh
+      - name: Capture in sandbox
+        run: |
+          claude -p --model haiku --settings "$SETTINGS" --permission-mode dontAsk --output-format json --verbose \
+            <<< '`bash .github/try/capture.sh` を、時間の上限を5分にして1回だけ実行し、出力をそのまま報告してください。失敗しても、直したり別の方法を試したりしないでください。' > "$RUNNER_TEMP/messages.json"
+          jq -r '.[] | select(.type == "user") | .message.content | arrays | .[] | select(.type == "tool_result") | .content | if type == "array" then .[].text else . end' "$RUNNER_TEMP/messages.json"
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          DISABLE_AUTOUPDATER: 1
+          SETTINGS: ${{ steps.settings.outputs.settings }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: captures
+          path: |
+            .try-out/*.png
+            .try-out/*.webm
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  attach:
+    needs: capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: captures
+          path: captures
+      - run: |
+          gh --version
+          args=()
+          for file in captures/*.png captures/*.webm; do [ -f "$file" ] && args+=(--attach "$file"); done
+          gh pr comment "$PR" --body '撮影した画面と操作の動画です。' "${args[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
