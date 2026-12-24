@@ -18,4 +18,8 @@ Node.js 26とpnpmを用意して `pnpm install` を実行する。プロジェ�
 | `pnpm build`     | `dist/` へ出力                                                                   |
 | `pnpm start`     | ビルド結果を実行                                                                 |
 
+## 挨拶を作る画面
+
+`node src/server.ts` で起動し、`http://127.0.0.1:3000/` を開く。ポートは環境変数 `PORT` で変えられる。
+
 CIは、PRがDraftでないときとmainへの反映時に、lint・typecheck・test・buildを実行する。
