@@ -47,4 +47,5 @@ scan < "$out/pr.md"
 
 echo "refs/heads/$BRANCH $head refs/heads/$BRANCH $BASE" | bash .githooks/pre-push origin '' ||
   stop '変更が機密情報検査に合格しなかったか、検査を実行できませんでした。詳しくは実行ログに表示しています'
+bash .github/scripts/ai-captures.sh "$GITHUB_WORKSPACE/.ai-captures" "$out/captures"
 git bundle create "$out/change.bundle" "$BASE..refs/ai/result"
