@@ -5,7 +5,7 @@ domains=.github/ai-allowed-domains
 [ -f "$domains" ] || domains=/dev/null
 
 jq -Rnr --arg root "$GITHUB_WORKSPACE" '
-  [inputs | gsub("\\s"; "") | select(. != "" and (startswith("#") | not)) | "WebFetch(domain:\(.))"] as $web
+  ["context7.com", (inputs | gsub("\\s"; "") | select(. != "" and (startswith("#") | not))) | "WebFetch(domain:\(.))"] as $web
   | {
       disableAllHooks: true,
       sandbox: {
