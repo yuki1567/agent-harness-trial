@@ -69,17 +69,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: write
       pull-requests: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: captures
           path: captures
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: bot
+        with:
+          client-id: ${{ vars.AI_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.AI_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - run: |
-          gh --version
           args=()
-          for file in captures/*.png captures/*.webm; do [ -f "$file" ] && args+=(--attach "$file"); done
-          gh pr comment "$PR" --body '撮影した画面と操作の動画です。' "${args[@]}"
+          for file in captures/*.png captures/*.webm; do args+=(--attach "$file"); done
+          failed=
+          GH_TOKEN=$STANDARD gh pr comment "$PR" --body '撮影した画面と操作の動画です（標準の権限）。' "${args[@]}" || failed=1
+          GH_TOKEN=$BOT gh pr comment "$PR" --body '撮影した画面と操作の動画です（Botの権限）。' "${args[@]}" || failed=1
+          [ -z "$failed" ]
         env:
-          GH_TOKEN: ${{ github.token }}
+          STANDARD: ${{ github.token }}
+          BOT: ${{ steps.bot.outputs.token }}
           PR: ${{ github.event.pull_request.html_url }}

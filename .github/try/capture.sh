@@ -3,6 +3,8 @@
 out=$PWD/.try-out
 rm -rf "$out" && mkdir -p "$out"
 export TMPDIR=${TMPDIR:-/tmp} CTX7_TELEMETRY_DISABLED=1
+export XDG_CACHE_HOME=$TMPDIR/cache
+mkdir -p "$XDG_CACHE_HOME"
 bin=$TOOLS/node_modules/.bin
 url=http://127.0.0.1:8765/
 
@@ -30,7 +32,5 @@ sleep 1
 try cli bash -c 'cli --browser=chromium'
 try script node .github/try/capture.mjs "$url" "$out"
 grep '^許可していないサイト' "$out/script.log"
-for i in 1 2 3 4 5; do
-  try "context7-$i" "$bin/ctx7" docs /vitest-dev/vitest "vi.useFakeTimers"
-done
+try context7 "$bin/ctx7" docs /vitest-dev/vitest "vi.useFakeTimers"
 ls -l "$out" | awk '{print $5, $9}'
