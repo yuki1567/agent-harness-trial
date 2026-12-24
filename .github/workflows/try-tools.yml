@@ -7,25 +7,20 @@ on:
 permissions: {}
 
 jobs:
-  capture:
+  tools:
     if: github.head_ref == 'trial/cli-tools' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
     env:
-      TOOLS: ${{ github.workspace }}/../tools
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/../browsers
+      CTX7_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install tools
-        run: |
-          mkdir -p "$TOOLS"
-          npm install --prefix "$TOOLS" --ignore-scripts --no-audit --no-fund @playwright/cli@0.1.27 ctx7@0.13.8
-          "$TOOLS/node_modules/.bin/playwright-cli" install-browser chromium --with-deps
-          npm install -g @anthropic-ai/claude-code@2.1.352
+      - uses: ./.github/actions/project-setup
+      - run: npm install -g --ignore-scripts ctx7@0.13.8
       - name: Prepare sandbox
         run: |
           sudo apt-get update -qq
@@ -44,57 +39,52 @@ jobs:
           bwrap --unshare-user --dev-bind / / unshare --user --map-root-user true
       - id: settings
         run: bash .github/scripts/ai-settings.sh
-      - name: Capture in sandbox
-        run: |
-          claude -p --model haiku --settings "$SETTINGS" --permission-mode dontAsk --output-format json --verbose \
-            <<< '`bash .github/try/capture.sh` を、時間の上限を5分にして1回だけ実行し、出力をそのまま報告してください。失敗しても、直したり別の方法を試したりしないでください。' > "$RUNNER_TEMP/messages.json"
-          jq -r '.[] | select(.type == "user") | .message.content | arrays | .[] | select(.type == "tool_result") | .content | if type == "array" then .[].text else . end' "$RUNNER_TEMP/messages.json"
+      - id: without
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          settings: ${{ steps.settings.outputs.settings }}
+          claude_args: --model haiku --permission-mode dontAsk
+          prompt: |
+            「ok」とだけ答えてください。
+      - run: cp "$EXECUTION_FILE" "$RUNNER_TEMP/without.json"
         env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          DISABLE_AUTOUPDATER: 1
-          SETTINGS: ${{ steps.settings.outputs.settings }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          EXECUTION_FILE: ${{ steps.without.outputs.execution_file }}
+      - id: with
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          settings: ${{ steps.settings.outputs.settings }}
+          claude_args: --strict-mcp-config --model sonnet --permission-mode dontAsk
+          prompt: |
+            挨拶を一定の間隔でくり返す関数 `repeatGreet` を `src/repeat.ts` に加え、テストを書いてください。
+
+            - 引数は、名前、間隔（ミリ秒）、回数、1回ごとに文を受け取る関数の4つ。最初の1回はすぐに渡す。
+            - 挨拶の文は、既存の `greet` で作る。
+            - テストは、Vitestの偽のタイマーを使い、実際には待たずに確かめる。
+            - Lint、型チェック、テストを実行する。コミットはしない。
+      - run: cp "$EXECUTION_FILE" "$RUNNER_TEMP/with.json"
+        env:
+          EXECUTION_FILE: ${{ steps.with.outputs.execution_file }}
+      - name: Show tools
         if: ${{ !cancelled() }}
-        with:
-          name: captures
-          path: |
-            .try-out/*.png
-            .try-out/*.webm
-          include-hidden-files: true
-          retention-days: 1
-          if-no-files-found: error
-
-  attach:
-    needs: capture
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: captures
-          path: captures
-      - name: Publish captures
         run: |
-          gh extension install github/gh-pr-artifact --pin v0.5.1
-          cat > report.md <<'EOF'
-          ## 名前を入れて「表示」を押す
-
-          あいさつが表示された画面：
-
-          ![あいさつが表示された画面](captures/script.png)
-
-          操作の流れ：
-
-          ![操作の流れ](captures/script.webm)
-          EOF
-          gh pr-artifact publish "$PR" --name 動作検証 --body-file report.md \
-            --attach captures/script.png --attach captures/script.webm | tee result.tsv
-          number=$(cut -f2 result.tsv)
-          gh pr-artifact view "$PR" "$number" --json body --jq .body > comment.md
-          gh pr comment "$PR" --body-file comment.md
+          show() {
+            echo "== $1"
+            [ -s "$2" ] || { echo '記録なし'; return; }
+            jq -r '
+              [.[] | select(.type == "system" and .subtype == "init") | .mcp_servers[]? | "\(.name) \(.status)"] as $mcp
+              | [.[] | select(.type == "assistant") | .message.content[] | select(.type == "tool_use")] as $uses
+              | [$uses[] | select(.name == "Bash" and (.input.command | test("ctx7 +(library|docs) "))) | .id] as $ctx7
+              | [.[] | select(.type == "user") | .message.content | arrays | .[] | select(.type == "tool_result" and .is_error == true) | .tool_use_id | select(IN($ctx7[]))] as $failed
+              | "起動したMCP: \($mcp | length)件 \($mcp | join(", "))",
+                "MCPの操作: \([$uses[] | select(.name | startswith("mcp__"))] | length)回",
+                "ctx7の実行: \($ctx7 | length)回（失敗 \($failed | length)回）"' "$2"
+          }
+          show '指定なし' "$WITHOUT"
+          show '指定あり（本番と同じ）' "$WITH"
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.html_url }}
+          WITHOUT: ${{ runner.temp }}/without.json
+          WITH: ${{ runner.temp }}/with.json
