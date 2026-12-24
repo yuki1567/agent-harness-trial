@@ -6,6 +6,7 @@
       "Edit(/.claude/rules/harness.md)",
       "Edit(/.claude/skills/design/**)",
       "Edit(/.claude/skills/create-issue/**)",
+      "Edit(/.claude/skills/full-review/**)",
       "Edit(/.github/workflows/ai-*.yml)",
       "Edit(/.github/scripts/ai-*.sh)",
       "Edit(/.claude/settings.json)"
