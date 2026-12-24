@@ -10,7 +10,7 @@ result() { jq -er "last(.[] | select(.type == \"result\")) | $2" "$1"; }
 # --verbose を付けると、公式のActionと同じ形（メッセージの配列）になる
 ask() {
   local file=$1; shift
-  (cd "$GITHUB_WORKSPACE" && claude -p --settings "$SETTINGS" --permission-mode dontAsk --output-format json --verbose "$@") > "$file.tmp"
+  (cd "$GITHUB_WORKSPACE" && claude -p --strict-mcp-config --settings "$SETTINGS" --permission-mode dontAsk --output-format json --verbose "$@") > "$file.tmp"
   mv "$file.tmp" "$file"
 }
 
@@ -37,7 +37,7 @@ ${BODY}
 ${defects}"
   result "$dir/fix-$i.json" '.structured_output.changes | strings' >/dev/null
   # 直した後に確かめ直せなかったとき、直す前の結果で報告しないようにする
-  rm "$check"
-  ask "$check" --model sonnet --resume "$session" --json-schema "$check_schema" <<<'見つかった不具合を、別の担当が直してコミットしました。決めた項目をもう一度すべて確かめ、改めて報告してください。進め方の決まりは前と同じです。'
+  rm -rf "$check" "$GITHUB_WORKSPACE/.ai-captures"
+  ask "$check" --model sonnet --resume "$session" --json-schema "$check_schema" <<<'見つかった不具合を、別の担当が直してコミットしました。決めた項目をもう一度すべて確かめ、改めて報告してください。前に撮った画面は消したので、撮り直してください。進め方の決まりは前と同じです。'
   session=$(result "$check" '.session_id')
 done

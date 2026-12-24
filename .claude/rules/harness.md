@@ -2,5 +2,6 @@
 
 - 仕様と基本設計は人間が決める。決まるたびに `docs/` の文書を更新する。
 - 作業中に仕様の矛盾や曖昧な点に気づいたら、推測で決めずに確認する。自動実装では、ワークフローの指示にある止まる基準に従う。
+- ライブラリやツールを使うコードを書くときは、記憶に頼らず、Context7で使い方を確かめる。MCPがなければ、`ctx7 library <名前> "<知りたいこと>"` でIDを調べ、`ctx7 docs <ID> "<知りたいこと>"` で読む（`ctx7` がなければ `npx ctx7`）。検索の言葉は外部に送られるため、秘密の値や公開していない情報を入れない。
 - 機密情報検査で止まったら、自分が追加した値だけを直す。元からあった値や人間が書いた値は、値を表示せずに報告する。
-- 共通ハーネスのファイル（`.githooks/`、`.security/`、`.claude/settings.json`、`.claude/skills/` の `design`・`full-review`・`create-issue`、`.github/` の `ai-*.yml` と `ai-*.sh`、このファイル）は変更しない。固有のルールは `.claude/rules/project-*.md` に書く。
+- 共通ハーネスのファイル（`.githooks/`、`.security/`、`.claude/settings.json`、`.mcp.json`、`.claude/skills/` の `design`・`full-review`・`create-issue`、`.github/` の `ai-*.yml` と `ai-*.sh`、このファイル）は変更しない。固有のルールは `.claude/rules/project-*.md` に書く。

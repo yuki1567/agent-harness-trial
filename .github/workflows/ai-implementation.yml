@@ -89,13 +89,16 @@ jobs:
     env:
       BASE: ${{ needs.prepare.outputs.base }}
       BRANCH: ${{ needs.prepare.outputs.branch }}
+      CTX7_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.base }}
           fetch-depth: 0
           persist-credentials: false
-      - run: git switch -C "$BRANCH"
+      - run: |
+          git switch -C "$BRANCH"
+          echo /.ai-captures/ >> .git/info/exclude
       # Claudeが書き換えられるファイルを終了後に制限なしで動かさないよう、サンドボックスから書けない場所の複製を使う
       - name: Prepare clean copy
         run: |
@@ -104,6 +107,7 @@ jobs:
           bash "$RUNNER_TEMP/clean/.security/setup.sh"
       - if: hashFiles('.github/actions/project-setup/action.yml') != ''
         uses: ./.github/actions/project-setup
+      - run: npm install -g --ignore-scripts ctx7@0.13.8
       # Ubuntuの既定のプロファイルによる拒否は上書きで解除できないため、外して公式資料のものに替える
       - name: Prepare sandbox
         run: |
@@ -131,7 +135,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           settings: ${{ steps.settings.outputs.settings }}
-          claude_args: --model opus --permission-mode dontAsk --disallowedTools Edit,Write
+          claude_args: --strict-mcp-config --model opus --permission-mode dontAsk --disallowedTools Edit,Write
           prompt: |
             次のIssueの計画を立ててください。ファイルはまだ変更しません。作業ブランチには切り替え済みです。
 
@@ -152,7 +156,7 @@ jobs:
           github_token: ${{ github.token }}
           settings: ${{ steps.settings.outputs.settings }}
           claude_args: |
-            --model sonnet --permission-mode dontAsk
+            --strict-mcp-config --model sonnet --permission-mode dontAsk
             --resume ${{ steps.plan.outputs.session_id }}
             --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"changes":{"type":"string","description":"変更内容（Markdown）"},"unverified":{"type":"string","description":"確認できなかったことと、コミットしなかった変更だけ（Markdown）。なければ空文字"}},"required":["blocked","changes","unverified"]}'
           prompt: |
@@ -184,7 +188,7 @@ jobs:
           allowed_bots: github-actions
           settings: ${{ steps.settings.outputs.settings }}
           claude_args: |
-            --model ${{ needs.prepare.outputs.review_fixes == '1' && 'sonnet' || 'opus' }} --permission-mode dontAsk
+            --strict-mcp-config --model ${{ needs.prepare.outputs.review_fixes == '1' && 'sonnet' || 'opus' }} --permission-mode dontAsk
             --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"changes":{"type":"string","description":"変更内容（Markdown）"},"unverified":{"type":"string","description":"確認できなかったことと、コミットしなかった変更だけ（Markdown）。なければ空文字"}},"required":["blocked","changes","unverified"]}'
           prompt: |
             次のIssueを実装したPRに、AIレビューの指摘があります。`.ai-input/reviews.md` に、このPRのレビューと修正の記録が古い順にあります。最後のレビューの指摘を直してください。
@@ -221,7 +225,7 @@ jobs:
           allowed_bots: github-actions
           settings: ${{ steps.settings.outputs.settings }}
           claude_args: |
-            --model ${{ needs.prepare.outputs.ci_fixes == '1' && 'sonnet' || 'opus' }} --permission-mode dontAsk
+            --strict-mcp-config --model ${{ needs.prepare.outputs.ci_fixes == '1' && 'sonnet' || 'opus' }} --permission-mode dontAsk
             --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"changes":{"type":"string","description":"変更内容（Markdown）"},"unverified":{"type":"string","description":"確認できなかったことと、コミットしなかった変更だけ（Markdown）。なければ空文字"}},"required":["blocked","changes","unverified"]}'
           prompt: |
             次のIssueを実装したPRで、CIが失敗しました。`.ai-input/ci.md` に、失敗したチェック、ログの末尾、このPRの過去のCIの失敗と修正の記録があります。原因を調べて直してください。
@@ -252,7 +256,7 @@ jobs:
           github_token: ${{ github.token }}
           allowed_bots: github-actions
           settings: ${{ steps.settings.outputs.settings }}
-          claude_args: --model opus --permission-mode dontAsk --disallowedTools Edit,Write
+          claude_args: --strict-mcp-config --model opus --permission-mode dontAsk --disallowedTools Edit,Write
           prompt: |
             次のIssueは別の担当が実装しました。動作を確かめる項目と、期待する結果を決めてください。ファイルの変更とプログラムの実行はまだしません。
 
@@ -272,7 +276,7 @@ jobs:
           allowed_bots: github-actions
           settings: ${{ steps.settings.outputs.settings }}
           claude_args: |
-            --model sonnet --permission-mode dontAsk
+            --strict-mcp-config --model sonnet --permission-mode dontAsk
             --resume ${{ steps.expect.outputs.session_id }}
             --json-schema '{"type":"object","properties":{"results":{"type":"string","description":"項目ごとの期待した結果と実際の結果、追加したテスト（Markdown）"},"defects":{"type":"array","description":"見つかった不具合。なければ空の配列","items":{"type":"object","properties":{"steps":{"type":"string","description":"再現手順"},"expected":{"type":"string","description":"期待した結果"},"actual":{"type":"string","description":"実際の結果"}},"required":["steps","expected","actual"]}},"unverified":{"type":"string","description":"確かめられなかった項目と、仕様から期待する結果が決まらなかった点だけ（Markdown）。実装の動きの説明は書かない。なければ空文字"}},"required":["results","defects","unverified"]}'
           prompt: |
@@ -282,6 +286,10 @@ jobs:
             - 項目と既存のテストを照らし合わせ、足りないテストを追加する。同じ入力のテストが既にあれば、新しく足さずにそのテストへ確認を加え、元の確認は弱めない。不具合のために失敗するテストも、そのまま残す。
             - 変更するのはテストだけにする。不具合は直さずに報告する。必要なファイルがコミットされていない場合も、不具合として報告する。
             - 追加したテストは、Lintと型チェックを通してコミットする。pushはしない。
+            - 画面が変わる場合は、プロジェクトのPlaywrightを使う短いスクリプトで画面を操作して確かめ、`.ai-captures/` に残す。確かめた画面は画像（png）、続けて操作する流れは動画（webm）にする。1つ10MB未満、合わせて50件まで。
+              - ファイル名は `01-予約の一覧.png` のように、順番と内容を表す文字、数字、ハイフンだけにする。
+              - PRで公開されるため、架空のデータだけを使う。撮った画像は開いて、確かめたい画面が写っているかを見る。
+              - スクリプトはコミットしない。撮れなければ、確かめられなかった項目に理由を書く。
             - 報告は短くまとめ、項目ごとに実行したコマンドと結果を書く。実行していない確認を、確認済みと書かない。環境が作った未追跡のファイルは書かなくてよい。
             - 報告は公開されるPRにそのまま載る。秘密の値を書かない。
       - id: check_saved
@@ -332,7 +340,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read
+      contents: write
       pull-requests: write
     outputs:
       reason: ${{ steps.verify.outputs.reason }}
@@ -387,6 +395,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.prepare.outputs.pr }}
           ROUND: ${{ needs.prepare.outputs.mode == 'ci' && format('CIの失敗、{0}', needs.prepare.outputs.ci_fixes) || format('レビューの指摘、{0}', needs.prepare.outputs.review_fixes) }}
+      - name: Publish captures
+        continue-on-error: true
+        run: bash .github/scripts/ai-publish-captures.sh "$RUNNER_TEMP/ai-change/captures"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.url || needs.prepare.outputs.pr }}
 
   review:
     needs: [prepare, implement, publish]
