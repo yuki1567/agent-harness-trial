@@ -39,32 +39,41 @@ jobs:
           bwrap --unshare-user --dev-bind / / unshare --user --map-root-user true
       - id: settings
         run: bash .github/scripts/ai-settings.sh
-      - id: without
-        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ github.token }}
-          settings: ${{ steps.settings.outputs.settings }}
-          claude_args: --model haiku --permission-mode dontAsk
-          prompt: |
-            「ok」とだけ答えてください。
-      - run: cp "$EXECUTION_FILE" "$RUNNER_TEMP/without.json"
-        env:
-          EXECUTION_FILE: ${{ steps.without.outputs.execution_file }}
       - id: with
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           settings: ${{ steps.settings.outputs.settings }}
-          claude_args: --strict-mcp-config --model sonnet --permission-mode dontAsk
+          claude_args: --strict-mcp-config --model opus --permission-mode dontAsk --disallowedTools Edit,Write
           prompt: |
-            挨拶を一定の間隔でくり返す関数 `repeatGreet` を `src/repeat.ts` に加え、テストを書いてください。
+            次のIssueの計画を立ててください。ファイルはまだ変更しません。作業ブランチには切り替え済みです。
 
-            - 引数は、名前、間隔（ミリ秒）、回数、1回ごとに文を受け取る関数の4つ。最初の1回はすぐに渡す。
-            - 挨拶の文は、既存の `greet` で作る。
-            - テストは、Vitestの偽のタイマーを使い、実際には待たずに確かめる。
-            - Lint、型チェック、テストを実行する。コミットはしない。
+            - 設計書（`docs/<開発の名前>/`）と関係するコードを読み、変更するファイル、処理の流れ、完了条件ごとのテストを決める。計画は文書にしない。
+            - 次の場合は、推測や回避をせずに止めて、人間に決めてほしいことを報告する。
+              - 設計書やIssueの未決・矛盾のため、完了条件を満たす動きが1つに決まらない
+              - 許可されていない操作が必要
+            - 完了条件に書かれていない細かな動きは、止めずに最も単純なものを選ぶ。設計書のないIssueは、本文だけを根拠に進める。
+
+            # Issue #101: 挨拶を一定の間隔でくり返せるようにする
+
+            ## 背景
+            挨拶を一定の間隔でくり返す部品がない。
+
+            ## 目的
+            決めた間隔と回数で、挨拶の文を受け取れる。
+
+            ## 対象範囲と制約
+            - `src/repeat.ts` に関数 `repeatGreet` を加える
+            - 引数は、名前、間隔（ミリ秒）、回数、1回ごとに文を受け取る関数の4つ。最初の1回はすぐに渡す
+            - 挨拶の文は、既存の `greet` で作る
+            - パッケージは追加しない
+
+            ## 依存関係
+            なし
+
+            ## 完了条件
+            - [ ] 決めた間隔と回数で文が渡り、回数を超えて渡らないことを、Vitestの偽のタイマーで、実際には待たずに確かめるテストがある
       - run: cp "$EXECUTION_FILE" "$RUNNER_TEMP/with.json"
         env:
           EXECUTION_FILE: ${{ steps.with.outputs.execution_file }}
@@ -83,8 +92,6 @@ jobs:
                 "MCPの操作: \([$uses[] | select(.name | startswith("mcp__"))] | length)回",
                 "ctx7の実行: \($ctx7 | length)回（失敗 \($failed | length)回）"' "$2"
           }
-          show '指定なし' "$WITHOUT"
-          show '指定あり（本番と同じ）' "$WITH"
+          show '計画' "$WITH"
         env:
-          WITHOUT: ${{ runner.temp }}/without.json
           WITH: ${{ runner.temp }}/with.json
