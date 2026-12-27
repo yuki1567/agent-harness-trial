@@ -81,6 +81,62 @@ test("存在しないメモの状態を変えようとすると404を返す", as
 	expect(await response.json()).toEqual({ message: "メモが見つかりません" });
 });
 
+test("存在しないメモの状態を変えようとしても、ほかのメモは変わらない", async () => {
+	await client.api.memos.$post({ json: { body: "牛乳" } });
+	const before = await (await client.api.memos.$get()).json();
+
+	await client.api.memos[":id"].$patch({
+		param: { id: randomUUID() },
+		json: { done: true },
+	});
+
+	expect(await (await client.api.memos.$get()).json()).toEqual(before);
+});
+
+test("状態を変えても、ほかのメモとid・本文・作成日時は変わらない", async () => {
+	await client.api.memos.$post({ json: { body: "1つ目" } });
+	const target = await (
+		await client.api.memos.$post({ json: { body: "あ".repeat(200) } })
+	).json();
+	await client.api.memos.$post({ json: { body: "a" } });
+	const before = await (await client.api.memos.$get()).json();
+
+	const response = await client.api.memos[":id"].$patch({
+		param: { id: target.id },
+		json: { done: true },
+	});
+	expect(await response.json()).toEqual({ ...target, done: true });
+
+	const after = await (await client.api.memos.$get()).json();
+	expect(after.map((memo) => memo.id)).toEqual(before.map((memo) => memo.id));
+	expect(after).toEqual(
+		before.map((memo) =>
+			memo.id === target.id ? { ...memo, done: true } : memo,
+		),
+	);
+});
+
+test.each([
+	["doneがない", {}],
+	["doneが文字列", { done: "true" }],
+	["doneが数値", { done: 1 }],
+	["doneがnull", { done: null }],
+])("%sと400を返し、メモは変わらない", async (_name, json) => {
+	const { id } = await (
+		await client.api.memos.$post({ json: { body: "牛乳" } })
+	).json();
+
+	const response = await client.api.memos[":id"].$patch({
+		param: { id },
+		// 誤った入力を送るため、型を外す
+		json: json as { done: boolean },
+	});
+
+	expect(response.status).toBe(400);
+	expect(await response.json()).toEqual({ message: expect.any(String) });
+	expect((await (await client.api.memos.$get()).json())[0]?.done).toBe(false);
+});
+
 test("idの形が誤っていると400を返す", async () => {
 	const response = await client.api.memos[":id"].$patch({
 		param: { id: "abc" },
