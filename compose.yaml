@@ -1,0 +1,67 @@
+x-app: &app
+  build:
+    context: .
+    target: dev
+  pull_policy: build
+  init: true
+  volumes:
+    - .:/app
+
+services:
+  api-env:
+    provider:
+      type: ./scripts/env-provider.mts
+      options:
+        environment: ${APP_ENV:-development}
+        service: api
+
+  web-env:
+    provider:
+      type: ./scripts/env-provider.mts
+      options:
+        environment: ${APP_ENV:-development}
+        service: web
+
+  setup:
+    <<: *app
+    command: sh -c "pnpm install --frozen-lockfile && pnpm db:migrate"
+    depends_on:
+      api-env:
+        condition: service_started
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    command: pnpm --filter api dev
+    depends_on:
+      api-env:
+        condition: service_started
+      setup:
+        condition: service_completed_successfully
+
+  web:
+    <<: *app
+    command: pnpm --filter web dev
+    ports:
+      - 127.0.0.1:${WEB_PORT:-5173}:5173
+    depends_on:
+      web-env:
+        condition: service_started
+      setup:
+        condition: service_completed_successfully
+
+  db:
+    image: postgres:19.0-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U app
+      interval: 2s
+      retries: 30
+
+volumes:
+  db:

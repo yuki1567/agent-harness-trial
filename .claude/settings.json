@@ -35,6 +35,26 @@
             "command": "file=$(jq -r .tool_input.file_path) || exit 2; case $file in \"$CLAUDE_PROJECT_DIR\"/*) ;; *) exit 0 ;; esac; cd \"$(git -C \"${file%/*}\" rev-parse --show-toplevel)\" && [ -f .claude/hooks/project-lint.sh ] || exit 0; bash .claude/hooks/project-lint.sh \"$file\" >&2 || exit 2"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" || exit 0; script=.security/check-files.sh; if [ ! -f $script ]; then git cat-file -e HEAD:$script 2>/dev/null || exit 0; echo \"共通ハーネスの $script がありません。git restore --staged --worktree -- $script で戻してください\" >&2; exit 2; fi; bash $script hook || exit 2"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" || exit 0; script=.security/check-files.sh; if [ ! -f $script ]; then git cat-file -e HEAD:$script 2>/dev/null || exit 0; echo \"共通ハーネスの $script がありません。git restore --staged --worktree -- $script で戻してください\" >&2; exit 2; fi; bash $script hook || exit 2"
+          }
+        ]
       }
     ]
   }

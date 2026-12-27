@@ -42,3 +42,7 @@ case $status in
     ;;
   *) stop "$failed" ;;
 esac
+
+for head in "${heads[@]}"; do
+  bash .security/check-files.sh "$head" || stop '共通ハーネスのファイルを確認してください'
+done

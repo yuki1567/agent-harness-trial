@@ -1,0 +1,14 @@
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps
+!packages
+**/node_modules
+**/dist
+**/.env*
+**/*.test.ts
+**/tsconfig.json
+apps/api/drizzle.config.ts
+apps/api/src/db/testing.ts
+apps/api/src/docs.ts

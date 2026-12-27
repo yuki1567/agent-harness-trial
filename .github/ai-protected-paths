@@ -1,0 +1,36 @@
+# 自動実装のAIに変えさせないファイル。Cookieを捨てる保証か、重要な検査が効かなくなるものだけを書く
+
+# 画面用サーバーの入口。server.ts より先に読まれうる名前も含める
+apps/web/src/server
+apps/web/src/server.ts
+apps/web/src/server.test.ts
+apps/web/serve.ts
+
+# 本番用のイメージ。Dockerfile.dockerignore は .dockerignore より先に読まれる
+Dockerfile
+.dockerignore
+Dockerfile.dockerignore
+
+# 画面のビルド。.js と .mjs は .ts より先に読まれる
+apps/web/vite.config.js
+apps/web/vite.config.mjs
+apps/web/vite.config.ts
+
+# Lintとテスト
+biome.json
+lint
+vitest.config.ts
+playwright.config.ts
+e2e/test.ts
+e2e/render.spec.ts
+
+# コマンドの中身と、入れるパッケージ
+package.json
+apps/api/package.json
+apps/web/package.json
+packages/shared/package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+.pnpmfile.cjs
+.pnpmfile.mjs
+.npmrc
