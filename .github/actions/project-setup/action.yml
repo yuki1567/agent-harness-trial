@@ -1,5 +1,5 @@
 name: Project setup
-description: 依存パッケージを使える状態にする
+description: 依存パッケージ、ブラウザ、PostgreSQLを使える状態にする
 runs:
   using: composite
   steps:
@@ -11,4 +11,13 @@ runs:
     - run: pnpm install --frozen-lockfile
       shell: bash
     - run: pnpm exec playwright install --with-deps chromium
+      shell: bash
+    # 手元と同じ版を入れる。使うときは scripts/with-db.sh が起動する
+    - run: |
+        version=$(sed -n 's/.*image: postgres:\([0-9]*\).*/\1/p' compose.yaml)
+        sudo apt-get install -y -qq --no-install-recommends postgresql-common
+        sudo mkdir -p /etc/postgresql-common/createcluster.d
+        echo 'create_main_cluster = false' | sudo tee /etc/postgresql-common/createcluster.d/off.conf
+        sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+        sudo apt-get install -y -qq --no-install-recommends "postgresql-$version"
       shell: bash

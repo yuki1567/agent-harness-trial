@@ -14,16 +14,54 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  test:
     if: github.event_name == 'push' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/checks/source.sh
+      - uses: ./.github/actions/project-setup
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: scripts/with-db.sh pnpm test
+      - run: pnpm build
+
+  # 本番用のイメージを作り、通しのテストを動かす
+  image:
+    if: github.event_name == 'push' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shape: [spa]
+    env:
+      COMPOSE_FILE: e2e/compose.${{ matrix.shape }}.yaml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/project-setup
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
+      - run: docker compose up --build -d --wait
+      - run: pnpm test:e2e --project=${{ matrix.shape }}
+        env:
+          E2E_URL: http://127.0.0.1:8080
+      - if: failure()
+        run: docker compose logs
+
+  # マージに必須のチェック。ほかのジョブを足したら needs にも足す
+  result:
+    # 飛ばされた必須のチェックは合格として扱われるので、Draftの間は別の名前にする
+    name: ${{ (github.event_name == 'push' || !github.event.pull_request.draft) && 'check' || 'check (Draft)' }}
+    # always() がないと、ほかのジョブが失敗したときに飛ばされ、合格として扱われる
+    if: always() && (github.event_name == 'push' || !github.event.pull_request.draft)
+    needs: [test, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: jq -e 'all(.[]; .result == "success")' <<<"$NEEDS"
+        env:
+          NEEDS: ${{ toJSON(needs) }}

@@ -1,0 +1,47 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+pattern immutable() {
+	or {
+		JsArrowFunctionExpression(),
+		JsFunctionExpression(),
+		JsStringLiteralExpression(),
+		JsNumberLiteralExpression(),
+		JsBooleanLiteralExpression(),
+		JsTemplateExpression(),
+		JsRegexLiteralExpression(),
+		JsNullLiteralExpression(),
+		JsUnaryExpression(),
+		JsBinaryExpression(),
+		JsCallExpression(),
+		JsAwaitExpression(),
+		JsIdentifierExpression(),
+		JsStaticMemberExpression(),
+		JsComputedMemberExpression(),
+		`$_ as const`
+	}
+}
+
+pattern top_level() {
+	not or {
+		within JsFunctionBody(),
+		within JsArrowFunctionExpression(),
+		within JsBlockStatement(),
+		within JsForStatement(),
+		within JsForOfStatement()
+	}
+}
+
+or {
+	JsVariableDeclaration() as $found where {
+		$found <: r"(?:let|var)\s[\s\S]*",
+		$found <: top_level()
+	},
+	JsPropertyClassMember() as $found where { $found <: r"static\s[\s\S]*" },
+	JsVariableDeclarator(initializer=JsInitializerClause(expression=$value)) as $found where {
+		$found <: top_level(),
+		$value <: not immutable()
+	}
+} where {
+	register_diagnostic(span=$found, message="ファイルの一番外側の値は、全員のアクセスで共有されます。書き換えられる値は関数の中で作り、固定の一覧には as const を付けてください")
+}

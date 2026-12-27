@@ -1,0 +1,25 @@
+{
+	"name": "api",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./app": "./src/app.ts"
+	},
+	"scripts": {
+		"dev": "node --watch src/server.ts",
+		"typecheck": "tsc",
+		"db:migrate": "node src/db/migrate.ts"
+	},
+	"dependencies": {
+		"@hono/node-server": "catalog:",
+		"drizzle-orm": "0.45.4",
+		"hono": "catalog:",
+		"hono-openapi": "1.7.0",
+		"postgres": "4.3.0",
+		"shared": "workspace:*",
+		"zod": "catalog:"
+	},
+	"devDependencies": {
+		"drizzle-kit": "0.31.11"
+	}
+}

@@ -1,15 +1,44 @@
 {
-  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "vcs": {
-    "enabled": true,
-    "clientKind": "git",
-    "useIgnoreFile": true
-  },
-  "files": {
-    "ignoreUnknown": true,
-    "includes": ["**", "!.claude", "!.github", "!.security", "!.mcp.json"]
-  },
-  "formatter": {
-    "indentStyle": "space"
-  }
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true
+	},
+	"files": {
+		"ignoreUnknown": true,
+		"includes": [
+			"**",
+			"!**/*.md",
+			"!apps/api/drizzle",
+			"!**/routeTree.gen.ts",
+			"!.claude",
+			"!.github",
+			"!.security",
+			"!.mcp.json"
+		]
+	},
+	"overrides": [
+		{
+			"includes": [
+				"apps/*/src/**",
+				"packages/*/src/**",
+				"!apps/api/src/env.ts",
+				"!apps/web/src/api.ts"
+			],
+			"linter": {
+				"rules": {
+					"style": {
+						"noProcessEnv": "error"
+					}
+				}
+			}
+		}
+	],
+	"plugins": [
+		{
+			"path": "./lint/no-shared-state.grit",
+			"includes": ["apps/*/src/**", "!**/*.test.ts", "!**/*.gen.ts"]
+		}
+	]
 }
