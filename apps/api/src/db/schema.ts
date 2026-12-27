@@ -1,8 +1,9 @@
-import { pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export const memos = pgTable("memos", {
 	id: uuid().primaryKey().defaultRandom(),
 	body: text().notNull(),
+	done: boolean().notNull().default(false),
 	createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
