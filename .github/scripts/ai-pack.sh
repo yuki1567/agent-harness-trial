@@ -34,16 +34,33 @@ fixed=$(for file in "$FIX_DIR"/fix-*.json; do report "$file"; done | jq -sc .)
   echo "defects=$(jq '.defects != []' <<<"$checked")"
   echo "check_fixes=$((CHECK_FIXES + $(jq length <<<"$fixed")))"
 } >> "$GITHUB_OUTPUT"
-jq -nr --argjson i "$implemented" --argjson c "$checked" --argjson f "$fixed" '
+jq -nr --arg mode "$MODE" --argjson i "$implemented" --argjson c "$checked" --argjson f "$fixed" '
   def item: gsub("\n"; "\n  ");
-  def text: map(select(. != "")) | if . == [] then "なし" else join("\n\n") end;
-  "## 変更内容\n\n\($i.changes)\n",
-  if $f == [] then empty else "## 動作検証の後の修正\n\n\($f | map(.changes) | join("\n\n"))\n" end,
-  "## 見つかった不具合\n\n\($c.defects | map("- 再現手順：\(.steps | item)\n\n  期待した結果：\(.expected | item)\n\n  実際の結果：\(.actual | item)") | text)\n",
-  "## 動作検証の結果\n\n\($c.results)\n",
-  "## 確認できなかったこと\n\n\([$i.unverified, $c.unverified] + ($f | map(.unverified)) | text)"
+  def text: map(select(. != null and . != "")) | join("\n\n");
+  [
+    ["変更概要", [$i.summary]],
+    ["人間の判断が必要な事項", [$i.decisions, $c.decisions]],
+    ["動作検証", ["完了条件\($c.conditions.total)件中\($c.conditions.verified)件を確認。詳細はArtifacts"]],
+    ["変更内容", [$i.changes]],
+    ["実装方針・判断理由", [$i.rationale]],
+    ["仕様・設計書の不明点", [$c.unclear]],
+    ["AIが独自に判断した事項", [$i.choices]],
+    ["要件・設計との差異", [$i.gaps, $c.gaps]],
+    ["影響範囲・注意事項", [$i.impact]],
+    ["残存リスク", ($c.defects | map("- 直っていない不具合：\(.steps | item)\n\n  期待した結果：\(.expected | item)\n\n  実際の結果：\(.actual | item)"))
+      + (if $c.defects == [] then [] else [$f[-1].unresolved] end) + [$c.risks]]
+  ]
+  | map([.[0], (.[1] | text)])
+  # 修正のコメントでは、書くことがない項目を省く
+  | map(select($mode == "new" or .[1] != "") | "## \(.[0])\n\n\(if .[1] == "" then "なし" else .[1] end)")
+  | join("\n\n")
 ' > "$out/pr.md"
+jq -nr --argjson c "$checked" --argjson f "$fixed" '
+  "## 確かめた結果\n\n\($c.results)",
+  if $f == [] then empty else "\n## 動作検証の後の修正\n\n\($f | map(.changes) | join("\n\n"))" end
+' > "$out/verification.md"
 scan < "$out/pr.md"
+scan < "$out/verification.md"
 
 echo "refs/heads/$BRANCH $head refs/heads/$BRANCH $BASE" | bash .githooks/pre-push origin '' ||
   stop '変更が機密情報検査に合格しなかったか、検査を実行できませんでした。詳しくは実行ログに表示しています'

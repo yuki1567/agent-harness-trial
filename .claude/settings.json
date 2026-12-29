@@ -1,9 +1,11 @@
 {
+  "autoMemoryEnabled": false,
   "enabledMcpjsonServers": ["context7", "playwright"],
   "permissions": {
     "deny": [
       "Edit(/.githooks/**)",
       "Edit(/.security/**)",
+      "Edit(/.claude/rules/adr.md)",
       "Edit(/.claude/rules/harness.md)",
       "Edit(/.claude/skills/design/**)",
       "Edit(/.claude/skills/create-issue/**)",

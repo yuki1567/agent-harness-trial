@@ -129,12 +129,13 @@ jobs:
       - id: settings
         run: bash .github/scripts/ai-settings.sh
         working-directory: ${{ runner.temp }}/clean
-      - if: vars.AI_AWS_ROLE != ''
+      - if: vars.AI_AWS_REGION != ''
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: ${{ vars.AI_AWS_ROLE }}
+          role-to-assume: ${{ secrets.AI_AWS_ROLE }}
           aws-region: ${{ vars.AI_AWS_REGION }}
           role-duration-seconds: 10800
+          mask-aws-account-id: true
       - id: plan
         if: needs.prepare.outputs.mode == 'new'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
@@ -165,17 +166,18 @@ jobs:
           claude_args: |
             --strict-mcp-config --model sonnet --permission-mode dontAsk
             --resume ${{ steps.plan.outputs.session_id }}
-            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"changes":{"type":"string","description":"変更内容（Markdown）"},"unverified":{"type":"string","description":"確認できなかったことと、コミットしなかった変更だけ（Markdown）。なければ空文字"}},"required":["blocked","changes","unverified"]}'
+            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"summary":{"type":"string","description":"利用者から見て何が変わったかを1〜3文"},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"changes":{"type":"string","description":"主な変更の箇条書き。ファイルごとの説明は書かない"},"rationale":{"type":"string","description":"コードを見ても理由が分からない、重要な選択とトレードオフ。なければ空文字"},"choices":{"type":"string","description":"仕様や設計書で決まっておらず、AIが選んで実装した点と、その根拠と影響。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"},"impact":{"type":"string","description":"既存の機能への影響、破壊的な変更、DBや環境変数の変更。なければ空文字"}},"required":["blocked","summary","decisions","changes","rationale","choices","gaps","impact"]}'
           prompt: |
             計画に沿って実装してください。計画の時点で人間の判断が必要だと分かっていれば、実装せずに理由を報告してください。
 
             - テストの期待値は完了条件と設計書から決め、実装に合わせて変えない。
+            - テストは、確かめたい動きが壊れたら失敗するように書く。期待値は、実装の関数で計算せず、値で書く。今日の日付で結果が変わるテストは、時計を固定する。
             - 変更が影響する範囲のLint、型チェック、テストを実行する。全体の検査はCIに任せる。
-            - 環境変数の値をAWSに登録・変更した場合は、変数名だけを変更内容に書く。
+            - 環境変数の値をAWSに登録・変更した場合は、変数名だけを `impact` に書く。
             - APIやDBを変えた場合は、`docs/api/`、`docs/database/` の一覧をプロジェクトの仕組みで更新する。仕組みがなければ手で直す。設計書は変更しない。
             - 必要な変更は、意味のまとまりごとにすべてコミットする。関係のない変更や生成物を含めない。pushとPRの作成は、この後の処理が行う。
             - 共通ハーネス、`.github/`、Claudeへの指示や設定のファイル、`.github/ai-protected-paths` に書かれたファイルを変えると公開されない。変更が必要なら、変更せずに理由を報告する。
-            - 報告は短くまとめる。完了条件にない動きを選んだ場合は、変更内容に書く。環境が作った未追跡のファイルは書かなくてよい。
+            - 報告は短くまとめ、1つの話は1つの項目だけに書く。項目の中に見出しを付けない。環境が作った未追跡のファイルは書かなくてよい。
             - 報告は公開されるPRやIssueにそのまま載る。秘密の値を書かない。
       - name: Collect reviews
         if: needs.prepare.outputs.mode == 'review'
@@ -197,18 +199,19 @@ jobs:
           settings: ${{ steps.settings.outputs.settings }}
           claude_args: |
             --strict-mcp-config --model ${{ needs.prepare.outputs.review_fixes == '1' && 'sonnet' || 'opus' }} --permission-mode dontAsk
-            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"changes":{"type":"string","description":"変更内容（Markdown）"},"unverified":{"type":"string","description":"確認できなかったことと、コミットしなかった変更だけ（Markdown）。なければ空文字"}},"required":["blocked","changes","unverified"]}'
+            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"changes":{"type":"string","description":"主な変更の箇条書き。ファイルごとの説明は書かない"},"choices":{"type":"string","description":"仕様や設計書で決まっておらず、AIが選んで実装した点と、その根拠と影響。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"}},"required":["blocked","decisions","changes","choices","gaps"]}'
           prompt: |
             次のIssueを実装したPRに、AIレビューの指摘があります。`.ai-input/reviews.md` に、このPRのレビューと修正の記録が古い順にあります。最後のレビューの指摘を直してください。
 
             - 直すのは、確信度が「確認済み」で重要度がCritical・High・Mediumの指摘。「可能性が高い」指摘は、先にコードと文書で確かめ、問題があるものだけ直す。それ以外の指摘は直さない。
-            - 指摘が誤っていると判断したものは直さず、理由を変更内容に書く。
+            - 指摘が誤っていると判断したものは直さず、理由を `changes` に書く。
             - 指摘がIssueや設計書と矛盾する場合や、直すのに人間の判断が必要な場合は、直さずに理由を報告する。
             - テストの期待値は完了条件と設計書から決め、実装に合わせて変えない。
+            - テストは、確かめたい動きが壊れたら失敗するように書く。期待値は、実装の関数で計算せず、値で書く。今日の日付で結果が変わるテストは、時計を固定する。
             - 変更が影響する範囲のLint、型チェック、テストを実行する。全体の検査はCIに任せる。
             - 必要な変更は、意味のまとまりごとにすべてコミットする。関係のない変更や生成物を含めない。pushとPRの作成は、この後の処理が行う。
             - 共通ハーネス、`.github/`、Claudeへの指示や設定のファイル、`.github/ai-protected-paths` に書かれたファイルを変えると公開されない。変更が必要なら、変更せずに理由を報告する。
-            - 報告は短くまとめる。完了条件にない動きを選んだ場合は、変更内容に書く。環境が作った未追跡のファイルは書かなくてよい。
+            - 報告は短くまとめ、1つの話は1つの項目だけに書く。項目の中に見出しを付けない。環境が作った未追跡のファイルは書かなくてよい。
             - 報告は公開されるPRやIssueにそのまま載る。秘密の値を書かない。
 
             # Issue #${{ needs.prepare.outputs.issue }}: ${{ needs.prepare.outputs.title }}
@@ -234,17 +237,18 @@ jobs:
           settings: ${{ steps.settings.outputs.settings }}
           claude_args: |
             --strict-mcp-config --model ${{ needs.prepare.outputs.ci_fixes == '1' && 'sonnet' || 'opus' }} --permission-mode dontAsk
-            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"changes":{"type":"string","description":"変更内容（Markdown）"},"unverified":{"type":"string","description":"確認できなかったことと、コミットしなかった変更だけ（Markdown）。なければ空文字"}},"required":["blocked","changes","unverified"]}'
+            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"changes":{"type":"string","description":"主な変更の箇条書き。ファイルごとの説明は書かない"},"choices":{"type":"string","description":"仕様や設計書で決まっておらず、AIが選んで実装した点と、その根拠と影響。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"}},"required":["blocked","decisions","changes","choices","gaps"]}'
           prompt: |
             次のIssueを実装したPRで、CIが失敗しました。`.ai-input/ci.md` に、失敗したチェック、ログの末尾、このPRの過去のCIの失敗と修正の記録があります。原因を調べて直してください。
 
             - 先に、手元で同じ検査を実行して失敗を再現する。
             - 原因がこの変更ではなく、外部のサービスの障害やCIの設定・実行環境にある場合や、直すのに人間の判断が必要な場合は、直さずに理由を報告する。
             - テストの期待値は完了条件と設計書から決め、実装に合わせて変えない。
+            - テストは、確かめたい動きが壊れたら失敗するように書く。期待値は、実装の関数で計算せず、値で書く。今日の日付で結果が変わるテストは、時計を固定する。
             - 変更が影響する範囲のLint、型チェック、テストを実行する。
             - 必要な変更は、意味のまとまりごとにすべてコミットする。関係のない変更や生成物を含めない。pushはこの後の処理が行う。
             - 共通ハーネス、`.github/`、Claudeへの指示や設定のファイル、`.github/ai-protected-paths` に書かれたファイルを変えると公開されない。変更が必要なら、変更せずに理由を報告する。
-            - 報告は短くまとめる。報告は公開されるPRにそのまま載る。秘密の値を書かない。
+            - 報告は短くまとめ、1つの話は1つの項目だけに書く。項目の中に見出しを付けない。報告は公開されるPRにそのまま載る。秘密の値を書かない。
 
             # Issue #${{ needs.prepare.outputs.issue }}: ${{ needs.prepare.outputs.title }}
 
@@ -286,19 +290,26 @@ jobs:
           claude_args: |
             --strict-mcp-config --model sonnet --permission-mode dontAsk
             --resume ${{ steps.expect.outputs.session_id }}
-            --json-schema '{"type":"object","properties":{"results":{"type":"string","description":"項目ごとの期待した結果と実際の結果、追加したテスト（Markdown）"},"defects":{"type":"array","description":"見つかった不具合。なければ空の配列","items":{"type":"object","properties":{"steps":{"type":"string","description":"再現手順"},"expected":{"type":"string","description":"期待した結果"},"actual":{"type":"string","description":"実際の結果"}},"required":["steps","expected","actual"]}},"unverified":{"type":"string","description":"確かめられなかった項目と、仕様から期待する結果が決まらなかった点だけ（Markdown）。実装の動きの説明は書かない。なければ空文字"}},"required":["results","defects","unverified"]}'
+            --json-schema '{"type":"object","properties":{"results":{"type":"string","description":"項目ごとの期待した結果と実際の結果、実行したコマンド、追加したテスト、仕様で決まっていない細かな点（Markdown）。PRとは別のページに載る"},"conditions":{"type":"object","description":"Issueの完了条件の数と、そのうち期待どおりに動くことを確かめた数","properties":{"total":{"type":"integer"},"verified":{"type":"integer"}},"required":["total","verified"]},"defects":{"type":"array","description":"見つかった不具合。なければ空の配列","items":{"type":"object","properties":{"steps":{"type":"string","description":"再現手順"},"expected":{"type":"string","description":"期待した結果"},"actual":{"type":"string","description":"実際の結果"}},"required":["steps","expected","actual"]}},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"unclear":{"type":"string","description":"仕様や設計書で決まっておらず、期待する結果を決められなかった点のうち、普通に使っていて利用者が出会うものだけ。実際にどう動いたかも書く。資料の矛盾と、読めなかった資料も書く。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"},"risks":{"type":"string","description":"確かめられなかった項目と、残る技術的負債。defects に書いた不具合と、後でCIが確かめることは書かない。なければ空文字"}},"required":["results","conditions","defects","decisions","unclear","gaps","risks"]}'
           prompt: |
             決めた項目を、実際に動かして確かめてください。ここからはコードとテストを読んでかまいません。
 
             - 期待する結果は、実装に合わせて変えない。
             - 項目と既存のテストを照らし合わせ、足りないテストを追加する。同じ入力のテストが既にあれば、新しく足さずにそのテストへ確認を加え、元の確認は弱めない。不具合のために失敗するテストも、そのまま残す。
+            - テストは、確かめたい動きが壊れたら失敗するように書く。期待値は、実装の関数で計算せず、値で書く。今日の日付で結果が変わるテストは、時計を固定する。
             - 変更するのはテストだけにし、`.github/ai-protected-paths` に書かれたファイルは変えない。不具合は直さずに報告する。必要なファイルがコミットされていない場合も、不具合として報告する。
             - 追加したテストは、Lintと型チェックを通してコミットする。pushはしない。
-            - 画面が変わる場合は、プロジェクトのPlaywrightを使う短いスクリプトで画面を操作して確かめ、`.ai-captures/` に残す。確かめた画面は画像（png）、続けて操作する流れは動画（webm）にする。1つ10MB未満、合わせて50件まで。
-              - ファイル名は `01-予約の一覧.png` のように、順番と内容を表す文字、数字、ハイフンだけにする。
+            - 画面が変わる場合は、画面を操作して確かめる。通しのテストのフォルダに一時的なテストを置き、プロジェクトの通しのテストと同じ設定で動かして、本物のAPIとDBにつなぐ。失敗や待っている間の表示など、本物では起こしにくい場面だけ、応答を差し替えてよい。
+            - 画面を確かめ終わったら、人に見せるために同じ方法で撮り、`.ai-captures/` に残す。確かめた画面は画像（png）、続けて操作する流れは動画（webm）にする。1つ10MB未満、合わせて50件まで。
+              - 幅はPCが1280px。スマホも対象なら390pxでも撮る。設計書に表示の切り替わる幅があれば、その幅も確かめる。
+              - 画像は `deviceScaleFactor: 2` で撮る。動画は `video` の `size` を画面と同じ大きさにし、`launchOptions` の `slowMo: 1000` でゆっくり操作して、最後の画面を2秒映す。
+              - 失敗の表示は、プロジェクト独自の `test` がコンソールのエラーで不合格にすることがある。そのときは `@playwright/test` の `test` を使う。
+              - ファイル名は `01-予約の一覧.png` のように、順番と内容を表す文字、数字、ハイフンだけにする。スマホの幅で撮ったものは `02-予約の一覧-スマホ.png` のように、最後に `-スマホ` を付ける。
               - PRで公開されるため、架空のデータだけを使う。撮った画像は開いて、確かめたい画面が写っているかを見る。
-              - スクリプトはコミットしない。撮れなければ、確かめられなかった項目に理由を書く。
-            - 報告は短くまとめ、項目ごとに実行したコマンドと結果を書く。実行していない確認を、確認済みと書かない。環境が作った未追跡のファイルは書かなくてよい。
+              - 一時的なテストはコミットせず、終わったら消す。撮れなければ、`risks` に理由を書く。
+            - 報告は短くまとめ、1つの話は1つの項目だけに書く。項目の中に見出しを付けない。実行していない確認を、確認済みと書かない。環境が作った未追跡のファイルは書かなくてよい。
+            - `unclear` は、書く前にIssueと設計書を読み直し、決まっているものを外す。残った細かな点は `results` に書く。
+            - 前の報告は公開されないので指さず、それだけで読めるように書く。
             - 報告は公開されるPRにそのまま載る。秘密の値を書かない。
       - id: check_saved
         if: steps.check.outcome == 'success'
@@ -329,6 +340,7 @@ jobs:
           CHECK_FILE: ${{ runner.temp }}/check.json
           FIX_DIR: ${{ runner.temp }}
           CHECK_FIXES: ${{ needs.prepare.outputs.check_fixes }}
+          MODE: ${{ needs.prepare.outputs.mode }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ai-change
@@ -387,8 +399,8 @@ jobs:
       - id: pr
         if: needs.prepare.outputs.mode == 'new'
         run: |
-          printf '\nCloses #%s\n' "$ISSUE" >> "$RUNNER_TEMP/ai-change/pr.md"
-          url=$(gh pr create --draft --base "$DEFAULT_BRANCH" --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/ai-change/pr.md")
+          { printf '## 関連Issue\n\nCloses #%s\n\n' "$ISSUE"; cat "$RUNNER_TEMP/ai-change/pr.md"; } > "$RUNNER_TEMP/body.md"
+          url=$(gh pr create --draft --base "$DEFAULT_BRANCH" --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md")
           echo "url=$url" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
@@ -403,9 +415,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.prepare.outputs.pr }}
           ROUND: ${{ needs.prepare.outputs.mode == 'ci' && format('CIの失敗、{0}', needs.prepare.outputs.ci_fixes) || format('レビューの指摘、{0}', needs.prepare.outputs.review_fixes) }}
-      - name: Publish captures
+      - name: Publish verification
         continue-on-error: true
-        run: bash .github/scripts/ai-publish-captures.sh "$RUNNER_TEMP/ai-change/captures"
+        run: bash .github/scripts/ai-publish-captures.sh "$RUNNER_TEMP/ai-change"
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.pr.outputs.url || needs.prepare.outputs.pr }}

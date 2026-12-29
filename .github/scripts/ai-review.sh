@@ -8,7 +8,7 @@ mkdir -p "$out"
 
 schema='{"type":"object","required":["findings"],"properties":{"findings":{"type":"array","items":{"type":"object",
 "required":["severity","confidence","origin","title","location","detail","suggestion"],"properties":{
-"severity":{"enum":["Critical","High","Medium","Low","Info"],"description":"Critical：悪用やデータの消失につながる。High：主な機能が正しく動かない。Medium：条件によって正しく動かない。Low：小さな改善。Info：参考"},
+"severity":{"enum":["Critical","High","Medium","Low","Info"],"description":"Critical：悪用やデータの消失につながる。High：主な機能が正しく動かない。Medium：条件によって正しく動かない。または、影響が小さくても、Issueの完了条件か設計書の決まりを満たさない。Low：決まりには反しない、小さな改善。Info：参考"},
 "confidence":{"enum":["確認済み","可能性が高い","未確定"],"description":"確認済み：コードや文書から、起きることを説明できる"},
 "origin":{"enum":["今回の変更","元からある"]},
 "title":{"type":"string","description":"1文の要約"},

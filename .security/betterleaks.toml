@@ -30,3 +30,16 @@ description = "Authorization header value written in code"
 regex = '''(?i)\b(?:bearer|basic)[ \t]+([a-z0-9._~+/-]{16,}={0,2})["'`]'''
 valueGroup = 1
 filter = '''entropy(finding["secret"]) <= 3.5'''
+
+[[rules]]
+id = "aws-account-id"
+description = "AWS account ID in an ARN"
+regex = '''\barn:aws[a-z-]*:[a-z0-9-]+:[a-z0-9-]*:([0-9]{12}):'''
+valueGroup = 1
+filter = '''matchesAny(finding["secret"], [`^(?:123456789012|0{12})$`])'''
+
+[[rules]]
+id = "aws-sso-url"
+description = "AWS access portal URL"
+regex = '''(?i)https://([a-z0-9-]+)\.awsapps\.com\b'''
+valueGroup = 1
