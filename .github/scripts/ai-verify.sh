@@ -33,4 +33,6 @@ if [ -n "$protected" ]; then
   stop '自動実装では変更できないファイルが含まれています。ファイル名は実行ログに表示しています'
 fi
 
-bash .github/scripts/ai-scan-text.sh < "$in/pr.md" || stop '報告文が機密情報検査に合格しなかったか、検査を実行できませんでした'
+for file in pr.md verification.md; do
+  bash .github/scripts/ai-scan-text.sh < "$in/$file" || stop '報告文が機密情報検査に合格しなかったか、検査を実行できませんでした'
+done
