@@ -13,7 +13,7 @@
 		"typecheck": "tsc && pnpm -r typecheck",
 		"test": "vitest run",
 		"test:e2e": "playwright test",
-		"docs:update": "node scripts/with-db.mts node apps/api/src/docs.ts",
+		"docs:update": "node apps/api/src/docs.ts",
 		"db:generate": "pnpm --filter api exec drizzle-kit generate",
 		"db:migrate": "pnpm --filter api db:migrate"
 	},

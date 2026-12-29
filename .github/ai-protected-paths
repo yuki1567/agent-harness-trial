@@ -23,7 +23,6 @@ vitest.config.ts
 playwright.config.ts
 e2e/test.ts
 e2e/render.spec.ts
-scripts/with-db.mts
 
 # コマンドの中身と、入れるパッケージ
 package.json

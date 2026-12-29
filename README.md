@@ -48,7 +48,7 @@ docker compose exec web pnpm test
 - マイグレーションを作った後も、起動コマンドをもう一度実行するとDBに当たる。
 - 同時に2つ動かすときは、`WEB_PORT=5174` を付けて画面のポートを変える。
 - Node.jsの版を上げるときは、`Dockerfile` と `package.json` の `engines` を同じ版にする。違っているとインストールが止まる。
-- GitHub Actionsでは、同じ `pnpm` のコマンドをコンテナを使わずに動かす。自動実装のAIも同じ。テストと `pnpm docs:update` は、必要なら空のPostgreSQLを自動で起動し、終わると消す。ほかのコマンドでDBを使うときは、`node scripts/with-db.mts <コマンド>` で動かす。接続先は `DATABASE_URL` に入る。別のジョブで本番用のイメージも作り、起動して通しのテストを動かす。マージに必須の `check` は、すべてのジョブが合格したときだけ合格になる。
+- GitHub Actionsでは、同じ `pnpm` のコマンドをコンテナを使わずに動かす。自動実装のAIも同じで、DBを使うコマンドは `scripts/with-db.sh pnpm test`、`scripts/with-db.sh pnpm test:e2e`、`scripts/with-db.sh psql` のように動かす。その間だけPostgreSQLが起動し、データは次のコマンドにも残る。別のジョブで本番用のイメージも作り、起動して通しのテストを動かす。マージに必須の `check` は、すべてのジョブが合格したときだけ合格になる。
 - `// biome-ignore` で重要な規則（`lint/plugin`、`noProcessEnv`）を止めると、CIが失敗する。例外が要るときは `biome.json` に書く。
 - パッケージを増やしたときや、`.github/ai-protected-paths` に書かれたファイルの名前を変えたときは、一覧も直す。古い名前のままだと守られない。
 - 見本のメモ機能は、最初の機能を作ったら消す。`e2e/render.spec.ts` もメモを使っているので、手元で自分の機能に合わせて直す。

@@ -26,7 +26,7 @@ jobs:
       - uses: ./.github/actions/project-setup
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      - run: scripts/with-db.sh pnpm test
       - run: pnpm build
 
   # 本番用のイメージを作り、通しのテストを動かす

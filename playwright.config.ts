@@ -40,12 +40,9 @@ export default defineConfig({
 			{ command: "sleep 60", url: target, reuseExistingServer: true }
 		: [
 				{
-					command:
-						"node scripts/with-db.mts sh -c 'pnpm db:migrate && node apps/api/src/server.ts'",
+					command: "pnpm db:migrate && node apps/api/src/server.ts",
 					url: `${url(API_PORT)}/api/memos`,
 					env: { TZ: "UTC", PORT: String(API_PORT) },
-					// 既定ではすぐに強制終了され、DBを止められない
-					gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
 				},
 				web(true, SPA_PORT),
 				web(false, SSR_PORT),
