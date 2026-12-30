@@ -26,7 +26,8 @@ jobs:
       - uses: ./.github/actions/project-setup
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: scripts/with-db.sh pnpm test
+      - run: docker compose -p ci up -d --wait db
+      - run: TEST_DATABASE_URL="postgres://app@$(docker inspect -f '{{.NetworkSettings.Networks.ci_default.IPAddress}}' ci-db-1):5432/postgres" pnpm test
       - run: pnpm build
 
   # 本番用のイメージを作り、通しのテストを動かす

@@ -1,0 +1,24 @@
+# 共通ハーネスの自動実装で、AIのコマンドを動かす box と、そのDB。compose.yaml に重ねて使う。
+# AIのコマンドから読めるので、秘密の値を渡さない
+x-ai: &ai
+  user: ${AI_USER}
+  volumes:
+    - ${GITHUB_WORKSPACE}:/app
+  environment:
+    HOME: /tmp
+    HTTPS_PROXY: http://ai-egress:3128
+    pnpm_config_store_dir: /app/node_modules/.pnpm-store
+
+services:
+  box:
+    <<: *ai
+    build:
+      context: .
+      target: dev
+    depends_on:
+      install:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+
+  install: *ai

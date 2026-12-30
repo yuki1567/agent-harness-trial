@@ -80,17 +80,15 @@ jobs:
     permissions:
       actions: read
       contents: read
-      id-token: write
       pull-requests: read
     outputs:
-      reason: ${{ steps.pack.outputs.reason }}
+      reason: ${{ steps.start.outputs.reason || steps.pack.outputs.reason }}
       limit: ${{ steps.limit.outputs.limit }}
       defects: ${{ steps.pack.outputs.defects }}
       check_fixes: ${{ steps.pack.outputs.check_fixes }}
     env:
       BASE: ${{ needs.prepare.outputs.base }}
       BRANCH: ${{ needs.prepare.outputs.branch }}
-      CTX7_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,52 +97,27 @@ jobs:
           persist-credentials: false
       - run: |
           git switch -C "$BRANCH"
-          echo /.ai-captures/ >> .git/info/exclude
-      # Claudeが書き換えられるファイルを終了後に制限なしで動かさないよう、サンドボックスから書けない場所の複製を使う
+          git config user.name 'claude[bot]'
+          git config user.email '41898282+claude[bot]@users.noreply.github.com'
+          printf '/.ai-captures/\n/.ai-input/\n/.ai-env.json\n' >> .git/info/exclude
+      # Claudeが書き換えられるファイルをホストで動かさないよう、Claudeから書けない場所の複製を使う
       - name: Prepare clean copy
         run: |
           git clone -q --no-hardlinks --no-checkout . "$RUNNER_TEMP/clean"
           git -C "$RUNNER_TEMP/clean" checkout -q --detach "$GITHUB_SHA"
           bash "$RUNNER_TEMP/clean/.security/setup.sh"
-      - if: hashFiles('.github/actions/project-setup/action.yml') != ''
-        uses: ./.github/actions/project-setup
-      - run: npm install -g --ignore-scripts ctx7@0.13.8
-      # Ubuntuの既定のプロファイルによる拒否は上書きで解除できないため、外して公式資料のものに替える
-      - name: Prepare sandbox
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends bubblewrap socat
-          sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
-          sudo tee /etc/apparmor.d/bwrap >/dev/null <<'EOF'
-          abi <abi/4.0>,
-          include <tunables/global>
-
-          profile bwrap /usr/bin/bwrap flags=(unconfined) {
-            userns,
-            include if exists <local/bwrap>
-          }
-          EOF
-          sudo apparmor_parser -r /etc/apparmor.d/bwrap
-          bwrap --unshare-user --dev-bind / / unshare --user --map-root-user true
-      - id: settings
-        run: bash .github/scripts/ai-settings.sh
+      - run: npm install -g @anthropic-ai/claude-code@2.1.352
+      - id: start
+        run: bash .github/scripts/ai-start.sh
         working-directory: ${{ runner.temp }}/clean
-      - if: vars.AI_AWS_REGION != ''
-        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
-        with:
-          role-to-assume: ${{ secrets.AI_AWS_ROLE }}
-          aws-region: ${{ vars.AI_AWS_REGION }}
-          role-duration-seconds: 10800
-          mask-aws-account-id: true
       - id: plan
         if: needs.prepare.outputs.mode == 'new'
-        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ github.token }}
-          settings: ${{ steps.settings.outputs.settings }}
-          claude_args: --strict-mcp-config --model opus --permission-mode dontAsk --disallowedTools Edit,Write
-          prompt: |
+        run: |
+          bash .github/scripts/ai-ask.sh "$RUNNER_TEMP/plan.json" --model opus --disallowedTools Edit,Write <<<"$PROMPT"
+        working-directory: ${{ runner.temp }}/clean
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          PROMPT: |
             次のIssueの計画を立ててください。ファイルはまだ変更しません。作業ブランチには切り替え済みです。
 
             - 設計書（`docs/<開発の名前>/`）と関係するコードを読み、変更するファイル、処理の流れ、完了条件ごとのテストを決める。計画は文書にしない。
@@ -158,22 +131,20 @@ jobs:
             ${{ needs.prepare.outputs.body }}
       - id: implement
         if: needs.prepare.outputs.mode == 'new'
-        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ github.token }}
-          settings: ${{ steps.settings.outputs.settings }}
-          claude_args: |
-            --strict-mcp-config --model sonnet --permission-mode dontAsk
-            --resume ${{ steps.plan.outputs.session_id }}
-            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"summary":{"type":"string","description":"利用者から見て何が変わったかを1〜3文"},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"changes":{"type":"string","description":"主な変更の箇条書き。ファイルごとの説明は書かない"},"rationale":{"type":"string","description":"コードを見ても理由が分からない、重要な選択とトレードオフ。なければ空文字"},"choices":{"type":"string","description":"仕様や設計書で決まっておらず、AIが選んで実装した点と、その根拠と影響。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"},"impact":{"type":"string","description":"既存の機能への影響、破壊的な変更、DBや環境変数の変更。なければ空文字"}},"required":["blocked","summary","decisions","changes","rationale","choices","gaps","impact"]}'
-          prompt: |
+        run: |
+          session=$(jq -er 'last(.[] | select(.type == "result")).session_id' "$RUNNER_TEMP/plan.json")
+          bash .github/scripts/ai-ask.sh "$RUNNER_TEMP/implement.json" --model sonnet --json-schema "$SCHEMA" --resume "$session" <<<"$PROMPT"
+        working-directory: ${{ runner.temp }}/clean
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SCHEMA: >-
+            {"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"summary":{"type":"string","description":"利用者から見て何が変わったかを1〜3文"},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"changes":{"type":"string","description":"主な変更の箇条書き。ファイルごとの説明は書かない"},"rationale":{"type":"string","description":"コードを見ても理由が分からない、重要な選択とトレードオフ。なければ空文字"},"choices":{"type":"string","description":"仕様や設計書で決まっておらず、AIが選んで実装した点と、その根拠と影響。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"},"impact":{"type":"string","description":"既存の機能への影響、破壊的な変更、DBや環境変数の変更。なければ空文字"}},"required":["blocked","summary","decisions","changes","rationale","choices","gaps","impact"]}
+          PROMPT: |
             計画に沿って実装してください。計画の時点で人間の判断が必要だと分かっていれば、実装せずに理由を報告してください。
 
             - テストの期待値は完了条件と設計書から決め、実装に合わせて変えない。
             - テストは、確かめたい動きが壊れたら失敗するように書く。期待値は、実装の関数で計算せず、値で書く。今日の日付で結果が変わるテストは、時計を固定する。
             - 変更が影響する範囲のLint、型チェック、テストを実行する。全体の検査はCIに任せる。
-            - 環境変数の値をAWSに登録・変更した場合は、変数名だけを `impact` に書く。
             - APIやDBを変えた場合は、`docs/api/`、`docs/database/` の一覧をプロジェクトの仕組みで更新する。仕組みがなければ手で直す。設計書は変更しない。
             - 必要な変更は、意味のまとまりごとにすべてコミットする。関係のない変更や生成物を含めない。pushとPRの作成は、この後の処理が行う。
             - 共通ハーネス、`.github/`、Claudeへの指示や設定のファイル、`.github/ai-protected-paths` に書かれたファイルを変えると公開されない。変更が必要なら、変更せずに理由を報告する。
@@ -183,7 +154,6 @@ jobs:
         if: needs.prepare.outputs.mode == 'review'
         run: |
           mkdir .ai-input
-          echo /.ai-input/ >> .git/info/exclude
           gh api --paginate "repos/$GITHUB_REPOSITORY/issues/${PR##*/}/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]") | "\(.body)\n\n---\n"' > .ai-input/reviews.md
         env:
@@ -191,16 +161,15 @@ jobs:
           PR: ${{ needs.prepare.outputs.pr }}
       - id: fix
         if: needs.prepare.outputs.mode == 'review'
-        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ github.token }}
-          allowed_bots: github-actions
-          settings: ${{ steps.settings.outputs.settings }}
-          claude_args: |
-            --strict-mcp-config --model ${{ needs.prepare.outputs.review_fixes == '1' && 'sonnet' || 'opus' }} --permission-mode dontAsk
-            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"changes":{"type":"string","description":"主な変更の箇条書き。ファイルごとの説明は書かない"},"choices":{"type":"string","description":"仕様や設計書で決まっておらず、AIが選んで実装した点と、その根拠と影響。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"}},"required":["blocked","decisions","changes","choices","gaps"]}'
-          prompt: |
+        run: |
+          bash .github/scripts/ai-ask.sh "$RUNNER_TEMP/implement.json" --model "$MODEL" --json-schema "$SCHEMA" <<<"$PROMPT"
+        working-directory: ${{ runner.temp }}/clean
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          MODEL: ${{ needs.prepare.outputs.review_fixes == '1' && 'sonnet' || 'opus' }}
+          SCHEMA: >-
+            {"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"changes":{"type":"string","description":"主な変更の箇条書き。ファイルごとの説明は書かない"},"choices":{"type":"string","description":"仕様や設計書で決まっておらず、AIが選んで実装した点と、その根拠と影響。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"}},"required":["blocked","decisions","changes","choices","gaps"]}
+          PROMPT: |
             次のIssueを実装したPRに、AIレビューの指摘があります。`.ai-input/reviews.md` に、このPRのレビューと修正の記録が古い順にあります。最後のレビューの指摘を直してください。
 
             - 直すのは、確信度が「確認済み」で重要度がCritical・High・Mediumの指摘。「可能性が高い」指摘は、先にコードと文書で確かめ、問題があるものだけ直す。それ以外の指摘は直さない。
@@ -221,7 +190,6 @@ jobs:
         if: needs.prepare.outputs.mode == 'ci'
         run: |
           mkdir "$GITHUB_WORKSPACE/.ai-input"
-          echo /.ai-input/ >> "$GITHUB_WORKSPACE/.git/info/exclude"
           bash .github/scripts/ai-ci-input.sh "$GITHUB_WORKSPACE/.ai-input/ci.md"
         working-directory: ${{ runner.temp }}/clean
         env:
@@ -229,16 +197,15 @@ jobs:
           PR: ${{ needs.prepare.outputs.pr }}
       - id: ci_fix
         if: needs.prepare.outputs.mode == 'ci'
-        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ github.token }}
-          allowed_bots: github-actions
-          settings: ${{ steps.settings.outputs.settings }}
-          claude_args: |
-            --strict-mcp-config --model ${{ needs.prepare.outputs.ci_fixes == '1' && 'sonnet' || 'opus' }} --permission-mode dontAsk
-            --json-schema '{"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"changes":{"type":"string","description":"主な変更の箇条書き。ファイルごとの説明は書かない"},"choices":{"type":"string","description":"仕様や設計書で決まっておらず、AIが選んで実装した点と、その根拠と影響。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"}},"required":["blocked","decisions","changes","choices","gaps"]}'
-          prompt: |
+        run: |
+          bash .github/scripts/ai-ask.sh "$RUNNER_TEMP/implement.json" --model "$MODEL" --json-schema "$SCHEMA" <<<"$PROMPT"
+        working-directory: ${{ runner.temp }}/clean
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          MODEL: ${{ needs.prepare.outputs.ci_fixes == '1' && 'sonnet' || 'opus' }}
+          SCHEMA: >-
+            {"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"changes":{"type":"string","description":"主な変更の箇条書き。ファイルごとの説明は書かない"},"choices":{"type":"string","description":"仕様や設計書で決まっておらず、AIが選んで実装した点と、その根拠と影響。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"}},"required":["blocked","decisions","changes","choices","gaps"]}
+          PROMPT: |
             次のIssueを実装したPRで、CIが失敗しました。`.ai-input/ci.md` に、失敗したチェック、ログの末尾、このPRの過去のCIの失敗と修正の記録があります。原因を調べて直してください。
 
             - 先に、手元で同じ検査を実行して失敗を再現する。
@@ -253,23 +220,16 @@ jobs:
             # Issue #${{ needs.prepare.outputs.issue }}: ${{ needs.prepare.outputs.title }}
 
             ${{ needs.prepare.outputs.body }}
-      # 次の会話が同じファイルに上書きする。環境変数で渡すと、検査前の報告が公開ログに出る
       - id: work
-        run: |
-          cp "$EXECUTION_FILE" "$RUNNER_TEMP/implement.json"
-          echo "done=$(jq 'last(.[] | select(.type == "result")).structured_output.blocked == ""' "$RUNNER_TEMP/implement.json")" >> "$GITHUB_OUTPUT"
-        env:
-          EXECUTION_FILE: ${{ steps.implement.outputs.execution_file || steps.fix.outputs.execution_file || steps.ci_fix.outputs.execution_file }}
+        run: echo "done=$(jq 'last(.[] | select(.type == "result")).structured_output.blocked == ""' "$RUNNER_TEMP/implement.json")" >> "$GITHUB_OUTPUT"
       - id: expect
         if: steps.work.outputs.done == 'true'
-        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ github.token }}
-          allowed_bots: github-actions
-          settings: ${{ steps.settings.outputs.settings }}
-          claude_args: --strict-mcp-config --model opus --permission-mode dontAsk --disallowedTools Edit,Write
-          prompt: |
+        run: |
+          bash .github/scripts/ai-ask.sh "$RUNNER_TEMP/expect.json" --model opus --disallowedTools Edit,Write <<<"$PROMPT"
+        working-directory: ${{ runner.temp }}/clean
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          PROMPT: |
             次のIssueは別の担当が実装しました。動作を確かめる項目と、期待する結果を決めてください。ファイルの変更とプログラムの実行はまだしません。
 
             - 根拠は、Issue、設計書（`docs/<開発の名前>/`）、そこから参照されている文書だけにする。ソースコード、テスト、Gitの履歴と差分は読まない。
@@ -281,17 +241,15 @@ jobs:
             ${{ needs.prepare.outputs.body }}
       - id: check
         if: steps.expect.outcome == 'success'
-        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ github.token }}
-          allowed_bots: github-actions
-          settings: ${{ steps.settings.outputs.settings }}
-          claude_args: |
-            --strict-mcp-config --model sonnet --permission-mode dontAsk
-            --resume ${{ steps.expect.outputs.session_id }}
-            --json-schema '{"type":"object","properties":{"results":{"type":"string","description":"項目ごとの期待した結果と実際の結果、実行したコマンド、追加したテスト、仕様で決まっていない細かな点（Markdown）。PRとは別のページに載る"},"conditions":{"type":"object","description":"Issueの完了条件の数と、そのうち期待どおりに動くことを確かめた数","properties":{"total":{"type":"integer"},"verified":{"type":"integer"}},"required":["total","verified"]},"defects":{"type":"array","description":"見つかった不具合。なければ空の配列","items":{"type":"object","properties":{"steps":{"type":"string","description":"再現手順"},"expected":{"type":"string","description":"期待した結果"},"actual":{"type":"string","description":"実際の結果"}},"required":["steps","expected","actual"]}},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"unclear":{"type":"string","description":"仕様や設計書で決まっておらず、期待する結果を決められなかった点のうち、普通に使っていて利用者が出会うものだけ。実際にどう動いたかも書く。資料の矛盾と、読めなかった資料も書く。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"},"risks":{"type":"string","description":"確かめられなかった項目と、残る技術的負債。defects に書いた不具合と、後でCIが確かめることは書かない。なければ空文字"}},"required":["results","conditions","defects","decisions","unclear","gaps","risks"]}'
-          prompt: |
+        run: |
+          session=$(jq -er 'last(.[] | select(.type == "result")).session_id' "$RUNNER_TEMP/expect.json")
+          bash .github/scripts/ai-ask.sh "$RUNNER_TEMP/check.json" --model sonnet --json-schema "$SCHEMA" --resume "$session" <<<"$PROMPT"
+        working-directory: ${{ runner.temp }}/clean
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          SCHEMA: >-
+            {"type":"object","properties":{"results":{"type":"string","description":"項目ごとの期待した結果と実際の結果、実行したコマンド、追加したテスト、仕様で決まっていない細かな点（Markdown）。PRとは別のページに載る"},"conditions":{"type":"object","description":"Issueの完了条件の数と、そのうち期待どおりに動くことを確かめた数","properties":{"total":{"type":"integer"},"verified":{"type":"integer"}},"required":["total","verified"]},"defects":{"type":"array","description":"見つかった不具合。なければ空の配列","items":{"type":"object","properties":{"steps":{"type":"string","description":"再現手順"},"expected":{"type":"string","description":"期待した結果"},"actual":{"type":"string","description":"実際の結果"}},"required":["steps","expected","actual"]}},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"unclear":{"type":"string","description":"仕様や設計書で決まっておらず、期待する結果を決められなかった点のうち、普通に使っていて利用者が出会うものだけ。実際にどう動いたかも書く。資料の矛盾と、読めなかった資料も書く。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"},"risks":{"type":"string","description":"確かめられなかった項目と、残る技術的負債。defects に書いた不具合と、後でCIが確かめることは書かない。なければ空文字"}},"required":["results","conditions","defects","decisions","unclear","gaps","risks"]}
+          PROMPT: |
             決めた項目を、実際に動かして確かめてください。ここからはコードとテストを読んでかまいません。
 
             - 期待する結果は、実装に合わせて変えない。
@@ -311,27 +269,19 @@ jobs:
             - `unclear` は、書く前にIssueと設計書を読み直し、決まっているものを外す。残った細かな点は `results` に書く。
             - 前の報告は公開されないので指さず、それだけで読めるように書く。
             - 報告は公開されるPRにそのまま載る。秘密の値を書かない。
-      - id: check_saved
-        if: steps.check.outcome == 'success'
-        run: |
-          cp "$EXECUTION_FILE" "$RUNNER_TEMP/check.json"
-          echo "defects=$(jq 'last(.[] | select(.type == "result")).structured_output.defects != []' "$RUNNER_TEMP/check.json")" >> "$GITHUB_OUTPUT"
-        env:
-          EXECUTION_FILE: ${{ steps.check.outputs.execution_file }}
       - name: Fix defects
-        if: steps.check_saved.outputs.defects == 'true'
+        if: steps.check.outcome == 'success'
         run: bash .github/scripts/ai-check-fix.sh "$RUNNER_TEMP"
         working-directory: ${{ runner.temp }}/clean
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          DISABLE_AUTOUPDATER: 1
-          SETTINGS: ${{ steps.settings.outputs.settings }}
-          SESSION: ${{ steps.check.outputs.session_id }}
           LIMIT: ${{ needs.prepare.outputs.check_fix_limit }}
           CHECK_FIXES: ${{ needs.prepare.outputs.check_fixes }}
           ISSUE: ${{ needs.prepare.outputs.issue }}
           TITLE: ${{ needs.prepare.outputs.title }}
           BODY: ${{ needs.prepare.outputs.body }}
+      # 残ったプログラムが、検査の途中でファイルを差し替えないようにする
+      - run: docker kill ai-box
       - id: pack
         run: bash .github/scripts/ai-pack.sh "$RUNNER_TEMP/ai-change"
         working-directory: ${{ runner.temp }}/clean
@@ -349,7 +299,7 @@ jobs:
           if-no-files-found: error
       - id: limit
         if: failure()
-        run: bash .github/scripts/ai-limit.sh "$RUNNER_TEMP/claude-execution-output.json" "$RUNNER_TEMP"/*.json.tmp
+        run: bash .github/scripts/ai-limit.sh "$RUNNER_TEMP"/*.json.tmp
         working-directory: ${{ runner.temp }}/clean
       # checkoutの後片付けが、Claudeの書き換えたGitの設定を読まないようにする
       - if: always()
@@ -421,6 +371,53 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.pr.outputs.url || needs.prepare.outputs.pr }}
+
+  # AWSの権限を、Claudeの動くジョブに渡さない
+  apply-env:
+    needs: [prepare, implement, publish]
+    if: vars.AI_AWS_REGION != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ai-change
+          path: ${{ runner.temp }}/ai-change
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AI_AWS_ROLE }}
+          aws-region: ${{ vars.AI_AWS_REGION }}
+          mask-aws-account-id: true
+      - id: apply
+        uses: ./.github/actions/ai-apply-env
+        with:
+          file: ${{ runner.temp }}/ai-change/env.json
+          base: ${{ needs.prepare.outputs.base }}
+          head: ${{ needs.publish.outputs.head }}
+      - if: ${{ !cancelled() && (steps.apply.outcome != 'success' || steps.apply.outputs.summary != '') }}
+        run: |
+          [ "$OUTCOME" = success ] || SUMMARY="反映に失敗しました。実行ログで理由を確かめ、足りない変数は手元で登録してください。
+
+          $SUMMARY"
+          gh pr comment "$PR" --body "## 環境変数の反映
+
+          $SUMMARY
+
+          [実行ログ]($RUN_URL)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.publish.outputs.pr }}
+          OUTCOME: ${{ steps.apply.outcome }}
+          SUMMARY: ${{ steps.apply.outputs.summary }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
   review:
     needs: [prepare, implement, publish]

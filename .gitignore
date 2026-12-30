@@ -4,4 +4,5 @@ playwright-report/
 test-results/
 .env
 .env.*
+.ai-env.json
 .DS_Store

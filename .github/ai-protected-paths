@@ -24,6 +24,9 @@ playwright.config.ts
 e2e/test.ts
 e2e/render.spec.ts
 
+# 環境変数の一覧を調べて、AWSに反映する処理
+scripts/apply-env.mts
+
 # コマンドの中身と、入れるパッケージ
 package.json
 apps/api/package.json

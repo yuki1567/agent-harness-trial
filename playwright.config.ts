@@ -40,9 +40,15 @@ export default defineConfig({
 			{ command: "sleep 60", url: target, reuseExistingServer: true }
 		: [
 				{
-					command: "pnpm db:migrate && node apps/api/src/server.ts",
+					command:
+						"node apps/api/scripts/create-db.ts && pnpm db:migrate && node apps/api/src/server.ts",
 					url: `${url(API_PORT)}/api/memos`,
-					env: { TZ: "UTC", PORT: String(API_PORT) },
+					env: {
+						TZ: "UTC",
+						PORT: String(API_PORT),
+						// 開発用のデータに触れないように、いつもテスト用のDBにつなぐ
+						DATABASE_URL: "postgres://app@db:5432/e2e",
+					},
 				},
 				web(true, SPA_PORT),
 				web(false, SSR_PORT),

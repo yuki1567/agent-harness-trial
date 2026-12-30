@@ -22,12 +22,19 @@ services:
         environment: ${APP_ENV:-development}
         service: web
 
-  setup:
+  # 外部のパッケージを入れる処理に、秘密の値を渡さない
+  install:
     <<: *app
-    command: sh -c "pnpm install --frozen-lockfile && pnpm db:migrate"
+    command: pnpm install --frozen-lockfile
+
+  migrate:
+    <<: *app
+    command: pnpm db:migrate
     depends_on:
       api-env:
         condition: service_started
+      install:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
 
@@ -37,7 +44,7 @@ services:
     depends_on:
       api-env:
         condition: service_started
-      setup:
+      migrate:
         condition: service_completed_successfully
 
   web:
@@ -48,7 +55,7 @@ services:
     depends_on:
       web-env:
         condition: service_started
-      setup:
+      install:
         condition: service_completed_successfully
 
   db:

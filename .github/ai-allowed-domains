@@ -1,4 +1,2 @@
 # パッケージの取得
 registry.npmjs.org
-# 環境変数の取得と登録
-ssm.ap-northeast-1.amazonaws.com

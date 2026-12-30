@@ -11,7 +11,7 @@
       "Edit(/.claude/skills/create-issue/**)",
       "Edit(/.claude/skills/full-review/**)",
       "Edit(/.github/workflows/ai-*.yml)",
-      "Edit(/.github/scripts/ai-*.sh)",
+      "Edit(/.github/scripts/ai-*)",
       "Edit(/.claude/settings.json)",
       "Edit(/.mcp.json)"
     ]

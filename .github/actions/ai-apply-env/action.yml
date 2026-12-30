@@ -1,0 +1,35 @@
+name: Apply env
+description: 自動実装のAIが書いた一覧を調べ、開発用の環境変数としてAWSに反映する
+inputs:
+  file:
+    description: AIが書いた一覧。なければ、書き忘れだけを調べる
+    required: true
+  base:
+    description: 変更前のコミット
+    required: true
+  head:
+    description: 変更後のコミット
+    required: true
+outputs:
+  summary:
+    description: PRに載せる結果
+    value: ${{ steps.apply.outputs.summary }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: package.json
+    - id: apply
+      run: |
+        status=0
+        node scripts/apply-env.mts apply "$FILE" "$BASE" "$HEAD" > "$RUNNER_TEMP/summary.md" || status=$?
+        cat "$RUNNER_TEMP/summary.md"
+        end=$(openssl rand -hex 16)
+        { echo "summary<<$end"; cat "$RUNNER_TEMP/summary.md"; echo "$end"; } >> "$GITHUB_OUTPUT"
+        exit "$status"
+      shell: bash
+      env:
+        FILE: ${{ inputs.file }}
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
