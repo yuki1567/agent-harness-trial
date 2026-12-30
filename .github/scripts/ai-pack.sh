@@ -59,6 +59,14 @@ jq -nr --argjson c "$checked" --argjson f "$fixed" '
   "## 確かめた結果\n\n\($c.results)",
   if $f == [] then empty else "\n## 動作検証の後の修正\n\n\($f | map(.changes) | join("\n\n"))" end
 ' > "$out/verification.md"
+# リンクをたどると、ほかのファイルを公開させられる
+env=$GITHUB_WORKSPACE/.ai-env.json
+if [ -f "$env" ] && [ ! -L "$env" ]; then
+  jq -e . "$env" > "$out/env.json" 2>/dev/null || stop '`.ai-env.json` がJSONではありません'
+  # JSONのままだと、記号の変換や、名前と値が離れていることで、検査が見逃す
+  scan < <(jq -r '.. | strings, (objects | "\(.name) = \"\(.value)\"")' "$out/env.json")
+  printf '\n## 追加・更新する環境変数\n\n```json\n%s\n```\n' "$(cat "$out/env.json")" >> "$out/pr.md"
+fi
 scan < "$out/pr.md"
 scan < "$out/verification.md"
 

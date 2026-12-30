@@ -10,5 +10,6 @@
 **/*.test.ts
 **/tsconfig.json
 apps/api/drizzle.config.ts
+apps/api/scripts
 apps/api/src/db/testing.ts
 apps/api/src/docs.ts

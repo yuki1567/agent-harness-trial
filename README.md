@@ -13,6 +13,7 @@
 | Dockerfile | 手元用（`dev`）と本番用（`spa`）のイメージ |
 | scripts、env.json | 環境変数をAWSから取って渡す仕組み |
 | .github/checks | CIだけで動かす検査 |
+| .github/ai-compose.yaml | 自動実装のAIがコマンドを動かすコンテナと、そのDB |
 | .github/ai-protected-paths | 共通ハーネスの自動実装に変えさせないファイルの一覧 |
 
 ## 開発
@@ -36,7 +37,7 @@ docker compose exec web pnpm test
 | `pnpm lint`、`pnpm lint:fix` | Lintと書式の検査、修正 |
 | `pnpm typecheck` | 型チェック |
 | `pnpm test` | 部品とAPIのテスト |
-| `pnpm test:e2e` | ブラウザの通しのテスト。[本番用のイメージ](#画面をspaかssrで動かす)に対して動かす |
+| `pnpm test:e2e` | ブラウザの通しのテスト。専用のDB `e2e` を自動で作って使う。[本番用のイメージ](#画面をspaかssrで動かす)に対しても動かせる |
 | `pnpm build` | 画面のビルド |
 | `pnpm db:generate` | `apps/api/src/db/schema.ts` の変更からマイグレーションを作る |
 | `pnpm docs:update` | APIとDBの資料を作り直す |
@@ -48,7 +49,7 @@ docker compose exec web pnpm test
 - マイグレーションを作った後も、起動コマンドをもう一度実行するとDBに当たる。
 - 同時に2つ動かすときは、`WEB_PORT=5174` を付けて画面のポートを変える。
 - Node.jsの版を上げるときは、`Dockerfile` と `package.json` の `engines` を同じ版にする。違っているとインストールが止まる。
-- GitHub Actionsでは、同じ `pnpm` のコマンドをコンテナを使わずに動かす。自動実装のAIも同じで、DBを使うコマンドは `scripts/with-db.sh pnpm test`、`scripts/with-db.sh pnpm test:e2e`、`scripts/with-db.sh psql` のように動かす。その間だけPostgreSQLが起動し、データは次のコマンドにも残る。別のジョブで本番用のイメージも作り、起動して通しのテストを動かす。マージに必須の `check` は、すべてのジョブが合格したときだけ合格になる。
+- CIでは、同じ `pnpm` のコマンドをコンテナを使わずに動かす。別のジョブで本番用のイメージも作り、起動して通しのテストを動かす。マージに必須の `check` は、すべてのジョブが合格したときだけ合格になる。
 - `// biome-ignore` で重要な規則（`lint/plugin`、`noProcessEnv`）を止めると、CIが失敗する。例外が要るときは `biome.json` に書く。
 - パッケージを増やしたときや、`.github/ai-protected-paths` に書かれたファイルの名前を変えたときは、一覧も直す。古い名前のままだと守られない。
 - 見本のメモ機能は、最初の機能を作ったら消す。`e2e/render.spec.ts` もメモを使っているので、手元で自分の機能に合わせて直す。
@@ -56,6 +57,13 @@ docker compose exec web pnpm test
 画面のページは `apps/web/src/routes/` にファイルを置いて増やす。`routeTree.gen.ts` は起動中かビルド時に自動で作られるので、手で直さずにコミットする。
 
 テストは、開発用と同じPostgreSQLに一時的なデータベースを作って動く。開発用のデータには触れない。APIかDBを変えて資料を更新し忘れると、`pnpm test` が失敗する。
+
+## 自動実装
+
+共通ハーネスの自動実装で、AIが動かすコマンドと、人が気を付けること。
+
+- 手元と同じイメージのコンテナ（`.github/ai-compose.yaml` の `box`）の中で、同じ `pnpm` のコマンドをそのまま動かす。依存パッケージは入れてあり、DBも起動している。`pnpm test` も `pnpm test:e2e` も、準備なしで動く。
+- 環境変数を足すか、開発用の値を変えるときは、`.ai-env.json` に書き、`pnpm env:check` で確かめる（[書き方](docs/environment.md#自動実装で使う)）。
 
 ## 画面をSPAかSSRで動かす
 

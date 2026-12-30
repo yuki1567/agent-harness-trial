@@ -1,0 +1,56 @@
+# AIのコマンドを動かすコンテナ（box）を隔離し、通信を中継に絞る。ai-start.sh が、導入先の設定に重ねて使う
+services:
+  box:
+    container_name: ai-box
+    entrypoint: [sleep, infinity]
+    command: []
+    init: true
+    user: ${AI_USER}
+    environment:
+      HOME: /tmp
+      HTTPS_PROXY: http://ai-egress:3128
+      https_proxy: http://ai-egress:3128
+      NO_PROXY: localhost,127.0.0.1
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    pids_limit: 2048
+
+  # コマンドの通信先
+  ai-egress:
+    image: &squid ubuntu/squid:7.2-26.04_stable@sha256:804e006966ccaf619cc08a95f1a87a4baad89bf653c0b4737311d3d33e25b6e3
+    configs: [{ source: ai-egress, target: /etc/squid/squid.conf }]
+    networks: [default, ai-outside]
+
+  # Claude本体の通信先
+  ai-claude-egress:
+    image: *squid
+    configs: [{ source: ai-claude-egress, target: /etc/squid/squid.conf }]
+    networks: [ai-outside]
+    ports: [127.0.0.1:3128:3128]
+
+configs:
+  ai-egress:
+    content: |
+      http_port 3128
+      acl allowed dstdomain ${AI_DOMAINS}
+      acl https port 443
+      http_access allow CONNECT allowed https
+      http_access deny all
+      cache deny all
+  ai-claude-egress:
+    content: |
+      http_port 3128
+      acl allowed dstdomain api.anthropic.com mcp.context7.com
+      acl https port 443
+      http_access allow CONNECT allowed https
+      http_access deny all
+      cache deny all
+
+networks:
+  # internal だけでは、ホストで動くサービスにつながる
+  default:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+      com.docker.network.bridge.gateway_mode_ipv6: isolated
+  ai-outside:
