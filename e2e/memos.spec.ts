@@ -114,6 +114,36 @@ for (const [name, width, height] of [
 			await expect(item).toContainText(`変えない ${id}`);
 		});
 
+		test("1文字と200文字までは保存できる", async ({ page, request }) => {
+			const id = randomUUID();
+			const item = await open(page, request, `境界 ${id}`);
+			const max = id + "い".repeat(200 - id.length);
+
+			await item.getByRole("button", { name: "編集" }).click();
+			await page.getByLabel("編集中のメモ").fill(max);
+			await page.getByRole("button", { name: "保存" }).click();
+			await expect(page.getByLabel("編集中のメモ")).toHaveCount(0);
+			await expect(page.getByRole("alert")).toHaveCount(0);
+			await page.reload();
+			const saved = page.getByRole("listitem").filter({ hasText: max });
+			await expect(saved).toHaveCount(1);
+
+			await expect(saved.getByRole("button", { name: "編集" })).toBeEnabled();
+			await saved.getByRole("button", { name: "編集" }).click();
+			await page.getByLabel("編集中のメモ").fill("ぬ");
+			await page.getByRole("button", { name: "保存" }).click();
+			await expect(page.getByLabel("編集中のメモ")).toHaveCount(0);
+			await expect(page.getByRole("alert")).toHaveCount(0);
+			await page.reload();
+			await expect(page.getByText(max)).toHaveCount(0);
+			await expect(
+				page
+					.getByRole("listitem")
+					.filter({ hasText: /^ぬ編集$/ })
+					.first(),
+			).toBeVisible();
+		});
+
 		test("保存を続けて押しても、送信は1回だけになる", async ({
 			page,
 			request,

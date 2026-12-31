@@ -84,3 +84,70 @@ test("存在しないメモを直そうとすると404を返す", async () => {
 	expect(response.status).toBe(404);
 	expect(await response.json()).toEqual({ message: "メモが見つかりません" });
 });
+
+test("1文字と200文字のメモに直せる", async () => {
+	const created = await (
+		await client.api.memos.$post({ json: { body: "元" } })
+	).json();
+
+	const one = await client.api.memos[":id"].$patch({
+		param: { id: created.id },
+		json: { body: "あ" },
+	});
+	const max = await client.api.memos[":id"].$patch({
+		param: { id: created.id },
+		json: { body: "い".repeat(200) },
+	});
+
+	expect(one.status).toBe(200);
+	expect(max.status).toBe(200);
+	expect(await max.json()).toMatchObject({ body: "い".repeat(200) });
+	const list = await (await client.api.memos.$get()).json();
+	expect(list.map((memo) => memo.body)).toEqual(["い".repeat(200)]);
+});
+
+test("存在しないメモを直そうとしても、メモは増えない", async () => {
+	await client.api.memos[":id"].$patch({
+		param: { id: "00000000-0000-4000-8000-000000000000" },
+		json: { body: "直す" },
+	});
+
+	expect(await (await client.api.memos.$get()).json()).toEqual([]);
+});
+
+test("bodyがない、または文字列でないと400を返し、内容を変えない", async () => {
+	const created = await (
+		await client.api.memos.$post({ json: { body: "元" } })
+	).json();
+	const url = `http://localhost/api/memos/${created.id}`;
+	const send = (data: unknown) =>
+		createApp(testDb.db).request(url, {
+			method: "PATCH",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(data),
+		});
+
+	for (const data of [{}, { body: 1 }, { body: null }]) {
+		const response = await send(data);
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({
+			message: expect.any(String),
+		});
+	}
+	const list = await (await client.api.memos.$get()).json();
+	expect(list.map((memo) => memo.body)).toEqual(["元"]);
+});
+
+test("idがuuidの形でないと400を返す", async () => {
+	const response = await createApp(testDb.db).request(
+		"http://localhost/api/memos/abc",
+		{
+			method: "PATCH",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ body: "直す" }),
+		},
+	);
+
+	expect(response.status).toBe(400);
+	expect(await response.json()).toEqual({ message: expect.any(String) });
+});
