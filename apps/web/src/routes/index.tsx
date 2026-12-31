@@ -20,6 +20,7 @@ function Memos() {
 	const hydrated = useHydrated();
 	const [body, setBody] = useState("");
 	const [error, setError] = useState("");
+	const [deletingIds, setDeletingIds] = useState<string[]>([]);
 
 	async function addMemo(event: SubmitEvent) {
 		event.preventDefault();
@@ -40,15 +41,19 @@ function Memos() {
 	}
 
 	async function deleteMemo(id: string) {
+		if (deletingIds.includes(id)) return;
+		setDeletingIds((ids) => [...ids, id]);
 		try {
 			const response = await api.memos[":id"].$delete({ param: { id } });
 			if (!response.ok) throw new Error();
 		} catch {
 			setError("メモを削除できませんでした");
+			setDeletingIds((ids) => ids.filter((x) => x !== id));
 			return;
 		}
 		setError("");
 		await router.invalidate();
+		setDeletingIds((ids) => ids.filter((x) => x !== id));
 	}
 
 	return (
@@ -74,7 +79,7 @@ function Memos() {
 						{memo.body}
 						<button
 							type="button"
-							disabled={!hydrated}
+							disabled={!hydrated || deletingIds.includes(memo.id)}
 							onClick={() => deleteMemo(memo.id)}
 						>
 							削除
