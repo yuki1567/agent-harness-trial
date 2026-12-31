@@ -128,19 +128,19 @@ function MemoItem({ memo }: { memo: Memo }) {
 	return (
 		<li>
 			<form onSubmit={save}>
-				<label>
-					編集中のメモ
-					<input
-						value={body}
-						onChange={(event) => setBody(event.target.value)}
-					/>
-				</label>
-				<button type="submit" disabled={saving}>
-					保存
-				</button>
-				<button type="button" onClick={cancel}>
-					やめる
-				</button>
+				<fieldset disabled={saving}>
+					<label>
+						編集中のメモ
+						<input
+							value={body}
+							onChange={(event) => setBody(event.target.value)}
+						/>
+					</label>
+					<button type="submit">保存</button>
+					<button type="button" onClick={cancel}>
+						やめる
+					</button>
+				</fieldset>
 			</form>
 			{error && <p role="alert">{error}</p>}
 		</li>
