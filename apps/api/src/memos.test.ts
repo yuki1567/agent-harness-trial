@@ -40,6 +40,41 @@ test("メモを削除すると、そのメモだけが一覧から消える", as
 	expect(list).toEqual([kept]);
 });
 
+test("真ん中のメモを削除しても、残りの順番は新しい順のまま", async () => {
+	const [oldest, middle, newest] = [
+		await (await client.api.memos.$post({ json: { body: "古い" } })).json(),
+		await (await client.api.memos.$post({ json: { body: "真ん中" } })).json(),
+		await (await client.api.memos.$post({ json: { body: "新しい" } })).json(),
+	];
+
+	const response = await client.api.memos[":id"].$delete({
+		param: { id: middle.id },
+	});
+
+	expect(response.status).toBe(204);
+	expect(await (await client.api.memos.$get()).json()).toEqual([
+		newest,
+		oldest,
+	]);
+});
+
+test("メモを削除した後も、メモを追加でき、一番上に表示される", async () => {
+	const target = await (
+		await client.api.memos.$post({ json: { body: "消す" } })
+	).json();
+	const kept = await (
+		await client.api.memos.$post({ json: { body: "残す" } })
+	).json();
+	await client.api.memos[":id"].$delete({ param: { id: target.id } });
+
+	const added = await client.api.memos.$post({ json: { body: "追加" } });
+
+	expect(added.status).toBe(201);
+	const list = await (await client.api.memos.$get()).json();
+	expect(list.map((memo) => memo.body)).toEqual(["追加", "残す"]);
+	expect(list[1]).toEqual(kept);
+});
+
 test("本文が同じメモは、指定した1件だけが消える", async () => {
 	const first = await (
 		await client.api.memos.$post({ json: { body: "同じ本文" } })
