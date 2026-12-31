@@ -23,6 +23,38 @@ test("追加したメモを新しい順に返す", async () => {
 	expect(list.map((memo) => memo.body)).toEqual(["2つ目", "1つ目"]);
 });
 
+test("メモを削除すると、そのメモだけが一覧から消える", async () => {
+	const target = await (
+		await client.api.memos.$post({ json: { body: "消す" } })
+	).json();
+	await client.api.memos.$post({ json: { body: "残す" } });
+
+	const response = await client.api.memos[":id"].$delete({
+		param: { id: target.id },
+	});
+
+	expect(response.status).toBe(204);
+	const list = await (await client.api.memos.$get()).json();
+	expect(list.map((memo) => memo.body)).toEqual(["残す"]);
+});
+
+test("存在しないメモの削除は404を返す", async () => {
+	const response = await client.api.memos[":id"].$delete({
+		param: { id: "7b1f4c3e-5a2d-4e8b-9c6f-0d1e2f3a4b5c" },
+	});
+
+	expect(response.status).toBe(404);
+	expect(await response.json()).toEqual({ message: "メモが見つかりません" });
+});
+
+test("uuidの形でないIDの削除も404を返す", async () => {
+	const response = await client.api.memos[":id"].$delete({
+		param: { id: "abc" },
+	});
+
+	expect(response.status).toBe(404);
+});
+
 test("空のメモは400を返し、保存しない", async () => {
 	const response = await client.api.memos.$post({ json: { body: " " } });
 

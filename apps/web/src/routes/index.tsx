@@ -39,6 +39,18 @@ function Memos() {
 		await router.invalidate();
 	}
 
+	async function deleteMemo(id: string) {
+		try {
+			const response = await api.memos[":id"].$delete({ param: { id } });
+			if (!response.ok) throw new Error();
+		} catch {
+			setError("メモを削除できませんでした");
+			return;
+		}
+		setError("");
+		await router.invalidate();
+	}
+
 	return (
 		<main>
 			<h1>メモ</h1>
@@ -58,7 +70,16 @@ function Memos() {
 			{error && <p role="alert">{error}</p>}
 			<ul>
 				{memos.map((memo) => (
-					<li key={memo.id}>{memo.body}</li>
+					<li key={memo.id}>
+						{memo.body}
+						<button
+							type="button"
+							disabled={!hydrated}
+							onClick={() => deleteMemo(memo.id)}
+						>
+							削除
+						</button>
+					</li>
 				))}
 			</ul>
 		</main>
