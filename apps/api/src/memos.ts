@@ -1,4 +1,4 @@
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 import { type Memo, memoSchema, newMemoSchema } from "shared";
@@ -58,6 +58,37 @@ export function memoRoutes(db: Db) {
 					.returning();
 				if (!row) throw new Error("メモを保存できませんでした");
 				return c.json(toMemo(row), 201);
+			},
+		)
+		.patch(
+			"/:id",
+			describeRoute({
+				summary: "メモ更新",
+				responses: {
+					200: {
+						description: "更新したメモ",
+						content: { "application/json": { schema: resolver(memoSchema) } },
+					},
+					400: {
+						description: "入力の誤り",
+						content: { "application/json": { schema: resolver(errorSchema) } },
+					},
+					404: {
+						description: "メモがない",
+						content: { "application/json": { schema: resolver(errorSchema) } },
+					},
+				},
+			}),
+			validate("param", z.object({ id: z.uuid() })),
+			validate("json", newMemoSchema),
+			async (c) => {
+				const [row] = await db
+					.update(memos)
+					.set(c.req.valid("json"))
+					.where(eq(memos.id, c.req.valid("param").id))
+					.returning();
+				if (!row) return c.json({ message: "メモが見つかりません" }, 404);
+				return c.json(toMemo(row), 200);
 			},
 		);
 }
