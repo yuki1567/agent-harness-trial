@@ -138,6 +138,30 @@ test("bodyがない、または文字列でないと400を返し、内容を変�
 	expect(list.map((memo) => memo.body)).toEqual(["元"]);
 });
 
+test("あるメモを直しても、ほかのメモと一覧の並びは変わらない", async () => {
+	const older = await (
+		await client.api.memos.$post({ json: { body: "古い" } })
+	).json();
+	const newer = await (
+		await client.api.memos.$post({ json: { body: "新しい" } })
+	).json();
+
+	const response = await client.api.memos[":id"].$patch({
+		param: { id: older.id },
+		json: { body: " 古いのを直した " },
+	});
+
+	expect(await response.json()).toEqual({
+		id: older.id,
+		body: "古いのを直した",
+		createdAt: older.createdAt,
+	});
+	expect(await (await client.api.memos.$get()).json()).toEqual([
+		newer,
+		{ id: older.id, body: "古いのを直した", createdAt: older.createdAt },
+	]);
+});
+
 test("idがuuidの形でないと400を返す", async () => {
 	const response = await createApp(testDb.db).request(
 		"http://localhost/api/memos/abc",
