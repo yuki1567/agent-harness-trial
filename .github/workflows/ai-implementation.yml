@@ -9,11 +9,6 @@ on:
         description: Issueの番号
         required: true
         type: number
-      fix:
-        description: 直すもの
-        required: true
-        type: choice
-        options: [review, ci]
       review_fixes:
         description: これまでにレビューの指摘を直した回数
         required: true
@@ -24,11 +19,6 @@ on:
         required: true
         type: choice
         options: ["0", "1", "2", "3"]
-      ci_fixes:
-        description: これまでにCIの失敗を直した回数
-        required: true
-        type: choice
-        options: ["0", "1", "2"]
 
 permissions: {}
 
@@ -54,7 +44,6 @@ jobs:
       mode: ${{ steps.prepare.outputs.mode }}
       review_fixes: ${{ steps.prepare.outputs.review_fixes }}
       check_fixes: ${{ steps.prepare.outputs.check_fixes }}
-      ci_fixes: ${{ steps.prepare.outputs.ci_fixes }}
       check_fix_limit: ${{ steps.prepare.outputs.check_fix_limit }}
       reason: ${{ steps.prepare.outputs.reason }}
     steps:
@@ -68,10 +57,9 @@ jobs:
           ISSUE: ${{ github.event.issue.number || inputs.issue }}
           TITLE: ${{ github.event.issue.title }}
           BODY: ${{ github.event.issue.body }}
-          FIX: ${{ inputs.fix }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && 'review' || 'new' }}
           REVIEW_FIXES: ${{ inputs.review_fixes }}
           CHECK_FIXES: ${{ inputs.check_fixes }}
-          CI_FIXES: ${{ inputs.ci_fixes }}
 
   implement:
     needs: prepare
@@ -156,6 +144,8 @@ jobs:
           mkdir .ai-input
           gh api --paginate "repos/$GITHUB_REPOSITORY/issues/${PR##*/}/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]") | "\(.body)\n\n---\n"' > .ai-input/reviews.md
+          gh api "repos/$GITHUB_REPOSITORY/pulls/${PR##*/}" --jq '.body // ""' |
+            jq -Rrs '"\n\(gsub("\r"; ""))" | split("\n## ")[] | select(startswith("人間の判断が必要な事項\n"))' > .ai-input/decisions.md
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.prepare.outputs.pr }}
@@ -168,9 +158,9 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           MODEL: ${{ needs.prepare.outputs.review_fixes == '1' && 'sonnet' || 'opus' }}
           SCHEMA: >-
-            {"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"changes":{"type":"string","description":"主な変更の箇条書き。ファイルごとの説明は書かない"},"choices":{"type":"string","description":"仕様や設計書で決まっておらず、AIが選んで実装した点と、その根拠と影響。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"}},"required":["blocked","decisions","changes","choices","gaps"]}
+            {"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。PRの本文の同じ欄を、これで置き換える。`.ai-input/decisions.md` の問いのうち今も答えが要るものと、新しい問いをすべて書く。詳しい内容は、ほかの項目を指す。なければ空文字"},"changes":{"type":"string","description":"主な変更の箇条書き。ファイルごとの説明は書かない"},"choices":{"type":"string","description":"仕様や設計書で決まっておらず、AIが選んで実装した点と、その根拠と影響。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"}},"required":["blocked","decisions","changes","choices","gaps"]}
           PROMPT: |
-            次のIssueを実装したPRに、AIレビューの指摘があります。`.ai-input/reviews.md` に、このPRのレビューと修正の記録が古い順にあります。最後のレビューの指摘を直してください。
+            次のIssueを実装したPRに、AIレビューの指摘があります。`.ai-input/reviews.md` に、このPRのレビューと修正の記録が古い順にあります。最後のレビューの指摘を直してください。`.ai-input/decisions.md` は、PRの本文にある、人間への問いです。
 
             - 直すのは、確信度が「確認済み」で重要度がCritical・High・Mediumの指摘。「可能性が高い」指摘は、先にコードと文書で確かめ、問題があるものだけ直す。それ以外の指摘は直さない。
             - 指摘が誤っていると判断したものは直さず、理由を `changes` に書く。
@@ -182,40 +172,6 @@ jobs:
             - 共通ハーネス、`.github/`、Claudeへの指示や設定のファイル、`.github/ai-protected-paths` に書かれたファイルを変えると公開されない。変更が必要なら、変更せずに理由を報告する。
             - 報告は短くまとめ、1つの話は1つの項目だけに書く。項目の中に見出しを付けない。環境が作った未追跡のファイルは書かなくてよい。
             - 報告は公開されるPRやIssueにそのまま載る。秘密の値を書かない。
-
-            # Issue #${{ needs.prepare.outputs.issue }}: ${{ needs.prepare.outputs.title }}
-
-            ${{ needs.prepare.outputs.body }}
-      - name: Collect CI failures
-        if: needs.prepare.outputs.mode == 'ci'
-        run: |
-          mkdir "$GITHUB_WORKSPACE/.ai-input"
-          bash .github/scripts/ai-ci-input.sh "$GITHUB_WORKSPACE/.ai-input/ci.md"
-        working-directory: ${{ runner.temp }}/clean
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ needs.prepare.outputs.pr }}
-      - id: ci_fix
-        if: needs.prepare.outputs.mode == 'ci'
-        run: |
-          bash .github/scripts/ai-ask.sh "$RUNNER_TEMP/implement.json" --model "$MODEL" --json-schema "$SCHEMA" <<<"$PROMPT"
-        working-directory: ${{ runner.temp }}/clean
-        env:
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          MODEL: ${{ needs.prepare.outputs.ci_fixes == '1' && 'sonnet' || 'opus' }}
-          SCHEMA: >-
-            {"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。詳しい内容は、ほかの項目を指す。なければ空文字"},"changes":{"type":"string","description":"主な変更の箇条書き。ファイルごとの説明は書かない"},"choices":{"type":"string","description":"仕様や設計書で決まっておらず、AIが選んで実装した点と、その根拠と影響。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"}},"required":["blocked","decisions","changes","choices","gaps"]}
-          PROMPT: |
-            次のIssueを実装したPRで、CIが失敗しました。`.ai-input/ci.md` に、失敗したチェック、ログの末尾、このPRの過去のCIの失敗と修正の記録があります。原因を調べて直してください。
-
-            - 先に、手元で同じ検査を実行して失敗を再現する。
-            - 原因がこの変更ではなく、外部のサービスの障害やCIの設定・実行環境にある場合や、直すのに人間の判断が必要な場合は、直さずに理由を報告する。
-            - テストの期待値は完了条件と設計書から決め、実装に合わせて変えない。
-            - テストは、確かめたい動きが壊れたら失敗するように書く。期待値は、実装の関数で計算せず、値で書く。今日の日付で結果が変わるテストは、時計を固定する。
-            - 変更が影響する範囲のLint、型チェック、テストを実行する。
-            - 必要な変更は、意味のまとまりごとにすべてコミットする。関係のない変更や生成物を含めない。pushはこの後の処理が行う。
-            - 共通ハーネス、`.github/`、Claudeへの指示や設定のファイル、`.github/ai-protected-paths` に書かれたファイルを変えると公開されない。変更が必要なら、変更せずに理由を報告する。
-            - 報告は短くまとめ、1つの話は1つの項目だけに書く。項目の中に見出しを付けない。報告は公開されるPRにそのまま載る。秘密の値を書かない。
 
             # Issue #${{ needs.prepare.outputs.issue }}: ${{ needs.prepare.outputs.title }}
 
@@ -357,14 +313,30 @@ jobs:
           ISSUE: ${{ needs.prepare.outputs.issue }}
           TITLE: ${{ needs.prepare.outputs.title }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-      - if: needs.prepare.outputs.mode != 'new'
+      - if: needs.prepare.outputs.mode == 'review'
         run: |
           { printf '## AIによる修正（%s回目）\n\n' "$ROUND"; cat "$RUNNER_TEMP/ai-change/pr.md"; } > "$RUNNER_TEMP/comment.md"
           gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment.md"
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.prepare.outputs.pr }}
-          ROUND: ${{ needs.prepare.outputs.mode == 'ci' && format('CIの失敗、{0}', needs.prepare.outputs.ci_fixes) || format('レビューの指摘、{0}', needs.prepare.outputs.review_fixes) }}
+          ROUND: ${{ needs.prepare.outputs.review_fixes }}
+      - name: Update decisions
+        if: needs.prepare.outputs.mode == 'review'
+        continue-on-error: true
+        run: |
+          api=repos/$GITHUB_REPOSITORY/pulls/${PR##*/}
+          gh api "$api" --jq '.body // ""' > "$RUNNER_TEMP/old.md"
+          jq -nj --rawfile body "$RUNNER_TEMP/old.md" --rawfile report "$RUNNER_TEMP/ai-change/pr.md" '
+            def sections: "\n\(gsub("\r"; ""))" | split("\n## ");
+            def decisions: startswith("人間の判断が必要な事項\n");
+            (first($report | sections[] | select(decisions)) // "人間の判断が必要な事項\n\nなし\n") as $new
+            | $body | sections | map(if decisions then $new else . end) | join("\n## ")[1:]
+          ' > "$RUNNER_TEMP/body.md"
+          gh api -X PATCH "$api" -F "body=@$RUNNER_TEMP/body.md" --silent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.prepare.outputs.pr }}
       - name: Publish verification
         continue-on-error: true
         run: bash .github/scripts/ai-publish-captures.sh "$RUNNER_TEMP/ai-change"
@@ -422,7 +394,7 @@ jobs:
   review:
     needs: [prepare, implement, publish]
     runs-on: ubuntu-latest
-    timeout-minutes: 140
+    timeout-minutes: 75
     permissions:
       actions: write
       contents: read
@@ -476,58 +448,30 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           PR: ${{ needs.publish.outputs.pr }}
-      - id: ci
-        if: steps.decide.outputs.next == 'ready'
-        run: bash .github/scripts/ai-wait-ci.sh
-        timeout-minutes: 60
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ needs.publish.outputs.pr }}
-          CI_FIXES: ${{ needs.prepare.outputs.ci_fixes }}
-      # GITHUB_TOKEN ではDraftに戻せない
-      - if: steps.ci.outputs.next == 'fix' || steps.ci.outputs.next == 'stop'
-        run: gh pr ready --undo "$PR"
-        env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
-          PR: ${{ needs.publish.outputs.pr }}
-      - if: steps.ci.outputs.next == 'fix'
+      - if: steps.decide.outputs.next == 'fix'
         run: |
-          gh pr comment "$PR" --body "## CIの失敗
-
-          失敗したチェック：$FAILED
-
-          Draftに戻して、自動で直します。[実行ログ]($RUN_URL)"
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ needs.publish.outputs.pr }}
-          FAILED: ${{ steps.ci.outputs.failed }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      - if: steps.decide.outputs.next == 'fix' || steps.ci.outputs.next == 'fix'
-        run: |
-          gh workflow run ai-implementation.yml --ref "$DEFAULT_BRANCH" -f issue="$ISSUE" -f fix="$FIX" \
-            -f review_fixes="$REVIEW_FIXES" -f check_fixes="$CHECK_FIXES" -f ci_fixes="$CI_FIXES"
+          gh workflow run ai-implementation.yml --ref "$DEFAULT_BRANCH" -f issue="$ISSUE" \
+            -f review_fixes="$REVIEW_FIXES" -f check_fixes="$CHECK_FIXES"
         env:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           ISSUE: ${{ needs.prepare.outputs.issue }}
-          FIX: ${{ steps.ci.outputs.next == 'fix' && 'ci' || 'review' }}
           REVIEW_FIXES: ${{ needs.prepare.outputs.review_fixes }}
           CHECK_FIXES: ${{ needs.implement.outputs.check_fixes }}
-          CI_FIXES: ${{ needs.prepare.outputs.ci_fixes }}
-      - if: ${{ !cancelled() && (steps.decide.outputs.next == 'stop' || steps.ci.outputs.next == 'stop' || steps.ci.outcome == 'failure') }}
+      - if: ${{ !cancelled() && steps.decide.outputs.next == 'stop' }}
         run: |
           if [ -n "$LIMIT" ]; then
             gh pr comment "$PR" --body "$LIMIT[実行ログ]($RUN_URL)"
             exit
           fi
-          gh pr comment "$PR" --body "${REASON:-CIの結果を待てなかったため、自動修正はしていません。CIの結果を確かめてください。}
+          gh pr comment "$PR" --body "$REASON
 
-          人が判断して続けるときは、Actionsの「AI implementation」を、Issueの番号、直すもの、これまでの修正の回数を指定して実行してください。"
+          人が判断して続けるときは、Actionsの「AI implementation」を、Issueの番号と、これまでの修正の回数を指定して実行してください。"
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.publish.outputs.pr }}
           LIMIT: ${{ steps.limit.outputs.limit }}
-          REASON: ${{ steps.decide.outputs.reason || steps.ci.outputs.reason }}
+          REASON: ${{ steps.decide.outputs.reason }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
   report:
