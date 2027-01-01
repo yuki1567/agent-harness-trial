@@ -1,4 +1,5 @@
 name: AI implementation
+run-name: "AI implementation #${{ github.event.issue.number || inputs.issue }}"
 
 on:
   issues:
@@ -19,6 +20,9 @@ on:
         required: true
         type: choice
         options: ["0", "1", "2", "3"]
+      request:
+        description: 人が頼んだコメントの番号（自動で入る）
+        type: string
 
 permissions: {}
 
@@ -45,6 +49,8 @@ jobs:
       review_fixes: ${{ steps.prepare.outputs.review_fixes }}
       check_fixes: ${{ steps.prepare.outputs.check_fixes }}
       check_fix_limit: ${{ steps.prepare.outputs.check_fix_limit }}
+      request: ${{ steps.prepare.outputs.request }}
+      asked: ${{ steps.prepare.outputs.asked }}
       reason: ${{ steps.prepare.outputs.reason }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,6 +66,7 @@ jobs:
           MODE: ${{ github.event_name == 'workflow_dispatch' && 'review' || 'new' }}
           REVIEW_FIXES: ${{ inputs.review_fixes }}
           CHECK_FIXES: ${{ inputs.check_fixes }}
+          REQUEST: ${{ inputs.request }}
 
   implement:
     needs: prepare
@@ -68,6 +75,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      id-token: write
       pull-requests: read
     outputs:
       reason: ${{ steps.start.outputs.reason || steps.pack.outputs.reason }}
@@ -90,14 +98,30 @@ jobs:
           printf '/.ai-captures/\n/.ai-input/\n/.ai-env.json\n' >> .git/info/exclude
       # Claudeが書き換えられるファイルをホストで動かさないよう、Claudeから書けない場所の複製を使う
       - name: Prepare clean copy
+        id: clean
         run: |
           git clone -q --no-hardlinks --no-checkout . "$RUNNER_TEMP/clean"
           git -C "$RUNNER_TEMP/clean" checkout -q --detach "$GITHUB_SHA"
           bash "$RUNNER_TEMP/clean/.security/setup.sh"
+          [ ! -f "$RUNNER_TEMP/clean/.github/actions/login/action.yml" ] || echo login=true >> "$GITHUB_OUTPUT"
+      - if: hashFiles('package.json') != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ${{ runner.temp }}/clean/package.json
+          package-manager-cache: false
       - run: npm install -g @anthropic-ai/claude-code@2.1.352
+      # テスト用の値だけを読める権限。次の手順にだけ渡し、Claudeとそのコマンドには渡さない。
+      # 作業ブランチのファイルではなく、mainの複製にあるものを使う（$RUNNER_TEMP/clean と同じ場所）
+      - id: login
+        if: steps.clean.outputs.login
+        uses: ./../../_temp/clean/.github/actions/login
+        with:
+          login: ${{ secrets.ENV_TEST_LOGIN }}
       - id: start
         run: bash .github/scripts/ai-start.sh
         working-directory: ${{ runner.temp }}/clean
+        env:
+          LOGIN_FILE: ${{ steps.login.outputs.file }}
       - id: plan
         if: needs.prepare.outputs.mode == 'new'
         run: |
@@ -160,11 +184,11 @@ jobs:
           SCHEMA: >-
             {"type":"object","properties":{"blocked":{"type":"string","description":"完了できず人間の判断が必要な場合の理由。なければ空文字"},"decisions":{"type":"string","description":"マージの前に人間の答えが要る問いだけ。PRの本文の同じ欄を、これで置き換える。`.ai-input/decisions.md` の問いのうち今も答えが要るものと、新しい問いをすべて書く。詳しい内容は、ほかの項目を指す。なければ空文字"},"changes":{"type":"string","description":"主な変更の箇条書き。ファイルごとの説明は書かない"},"choices":{"type":"string","description":"仕様や設計書で決まっておらず、AIが選んで実装した点と、その根拠と影響。なければ空文字"},"gaps":{"type":"string","description":"決まっているのに、その通りでない点。満たしていない完了条件、範囲の外の変更と理由。なければ空文字"}},"required":["blocked","decisions","changes","choices","gaps"]}
           PROMPT: |
-            次のIssueを実装したPRに、AIレビューの指摘があります。`.ai-input/reviews.md` に、このPRのレビューと修正の記録が古い順にあります。最後のレビューの指摘を直してください。`.ai-input/decisions.md` は、PRの本文にある、人間への問いです。
+            次のIssueを実装したPRに、${{ needs.prepare.outputs.asked && '人からの依頼があります。Issueの最後の「人からの依頼」に書かれたことをしてください' || 'AIレビューの指摘があります。最後のレビューの指摘を直してください' }}。`.ai-input/reviews.md` に、このPRのレビューと修正の記録が古い順にあります。`.ai-input/decisions.md` は、PRの本文にある、人間への問いです。
 
-            - 直すのは、確信度が「確認済み」で重要度がCritical・High・Mediumの指摘。「可能性が高い」指摘は、先にコードと文書で確かめ、問題があるものだけ直す。それ以外の指摘は直さない。
-            - 指摘が誤っていると判断したものは直さず、理由を `changes` に書く。
-            - 指摘がIssueや設計書と矛盾する場合や、直すのに人間の判断が必要な場合は、直さずに理由を報告する。
+            - ${{ needs.prepare.outputs.asked && '頼まれた点は、重要度に関係なくすべて直す。頼まれていない点は、レビューの指摘でも直さない。依頼が指摘や問いを指しているときは、上のファイルで内容を確かめる。' || '直すのは、確信度が「確認済み」で重要度がCritical・High・Mediumの指摘。「可能性が高い」指摘は、先にコードと文書で確かめ、問題があるものだけ直す。それ以外の指摘は直さない。「人からの依頼」があれば、それに反する指摘は直さない。' }}
+            - 指摘や依頼が誤っていると判断したものは直さず、理由を `changes` に書く。
+            - 指摘や依頼がIssueや設計書と矛盾する場合や、直すのに人間の判断が必要な場合は、直さずに理由を報告する。
             - テストの期待値は完了条件と設計書から決め、実装に合わせて変えない。
             - テストは、確かめたい動きが壊れたら失敗するように書く。期待値は、実装の関数で計算せず、値で書く。今日の日付で結果が変わるテストは、時計を固定する。
             - 変更が影響する範囲のLint、型チェック、テストを実行する。全体の検査はCIに任せる。
@@ -315,12 +339,12 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       - if: needs.prepare.outputs.mode == 'review'
         run: |
-          { printf '## AIによる修正（%s回目）\n\n' "$ROUND"; cat "$RUNNER_TEMP/ai-change/pr.md"; } > "$RUNNER_TEMP/comment.md"
+          { printf '## %s\n\n' "$HEADING"; cat "$RUNNER_TEMP/ai-change/pr.md"; } > "$RUNNER_TEMP/comment.md"
           gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment.md"
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.prepare.outputs.pr }}
-          ROUND: ${{ needs.prepare.outputs.review_fixes }}
+          HEADING: ${{ needs.prepare.outputs.asked && '依頼による修正' || format('AIによる修正（{0}回目）', needs.prepare.outputs.review_fixes) }}
       - name: Update decisions
         if: needs.prepare.outputs.mode == 'review'
         continue-on-error: true
@@ -344,10 +368,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.pr.outputs.url || needs.prepare.outputs.pr }}
 
-  # AWSの権限を、Claudeの動くジョブに渡さない
+  # 環境変数を変える権限を、Claudeの動くジョブに渡さない
   apply-env:
     needs: [prepare, implement, publish]
-    if: vars.AI_AWS_REGION != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -363,18 +386,15 @@ jobs:
         with:
           name: ai-change
           path: ${{ runner.temp }}/ai-change
-      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
-        with:
-          role-to-assume: ${{ secrets.AI_AWS_ROLE }}
-          aws-region: ${{ vars.AI_AWS_REGION }}
-          mask-aws-account-id: true
       - id: apply
+        if: hashFiles('.github/actions/ai-apply-env/action.yml') != ''
         uses: ./.github/actions/ai-apply-env
         with:
+          login: ${{ secrets.ENV_APPLY_LOGIN }}
           file: ${{ runner.temp }}/ai-change/env.json
           base: ${{ needs.prepare.outputs.base }}
           head: ${{ needs.publish.outputs.head }}
-      - if: ${{ !cancelled() && (steps.apply.outcome != 'success' || steps.apply.outputs.summary != '') }}
+      - if: ${{ !cancelled() && (failure() || steps.apply.outputs.summary != '') }}
         run: |
           [ "$OUTCOME" = success ] || SUMMARY="反映に失敗しました。実行ログで理由を確かめ、足りない変数は手元で登録してください。
 
@@ -451,13 +471,14 @@ jobs:
       - if: steps.decide.outputs.next == 'fix'
         run: |
           gh workflow run ai-implementation.yml --ref "$DEFAULT_BRANCH" -f issue="$ISSUE" \
-            -f review_fixes="$REVIEW_FIXES" -f check_fixes="$CHECK_FIXES"
+            -f review_fixes="$REVIEW_FIXES" -f check_fixes="$CHECK_FIXES" -f request="$REQUEST"
         env:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           ISSUE: ${{ needs.prepare.outputs.issue }}
           REVIEW_FIXES: ${{ needs.prepare.outputs.review_fixes }}
           CHECK_FIXES: ${{ needs.implement.outputs.check_fixes }}
+          REQUEST: ${{ needs.prepare.outputs.request }}
       - if: ${{ !cancelled() && steps.decide.outputs.next == 'stop' }}
         run: |
           if [ -n "$LIMIT" ]; then
@@ -466,7 +487,7 @@ jobs:
           fi
           gh pr comment "$PR" --body "$REASON
 
-          人が判断して続けるときは、Actionsの「AI implementation」を、Issueの番号と、これまでの修正の回数を指定して実行してください。"
+          AIに続きを頼むときは、このPRに、\`/ai-fix\` に続けて直してほしいことをコメントしてください。"
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.publish.outputs.pr }}
@@ -481,13 +502,17 @@ jobs:
     timeout-minutes: 5
     permissions:
       issues: write
+      pull-requests: write
     steps:
       - run: |
+          # 依頼で始めたときは、頼んだ場所で答える
+          to=$REPO/issues/${PR##*/}
+          [ -n "$PR" ] || to=$API
           if [ -n "$LIMIT" ]; then
-            gh api "$API/comments" -f body="$LIMIT[実行ログ]($RUN_URL)" --silent
+            gh api "$to/comments" -f body="$LIMIT[実行ログ]($RUN_URL)" --silent
             exit
           fi
-          gh api "$API/comments" -f body="自動実装を停止しました。
+          gh api "$to/comments" -f body="自動実装を停止しました。
 
           ${REASON:-処理が失敗しました。ログを確認してください。}
 
@@ -496,8 +521,10 @@ jobs:
           gh api "$API/labels" -f 'labels[]=ai-blocked' --silent
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: repos/${{ github.repository }}
           API: repos/${{ github.repository }}/issues/${{ github.event.issue.number || inputs.issue }}
+          PR: ${{ needs.prepare.outputs.asked && needs.prepare.outputs.pr }}
           LIMIT: ${{ needs.implement.outputs.limit }}
-          NEXT: ${{ github.event_name == 'workflow_dispatch' && '解決したら、Actionsの「AI implementation」を同じ指定でもう一度実行してください。' || '解決したら `ai-ready` を付け直してください。作業ブランチが残っていれば、その続きから始まります。' }}
+          NEXT: ${{ github.event_name == 'workflow_dispatch' && 'AIに続きを頼むときは、PRに、`/ai-fix` に続けて直してほしいことをコメントしてください。' || '解決したら `ai-ready` を付け直してください。作業ブランチが残っていれば、その続きから始まります。' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REASON: ${{ needs.prepare.outputs.reason || needs.implement.outputs.reason || needs.publish.outputs.reason }}
