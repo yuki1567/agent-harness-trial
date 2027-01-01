@@ -31,6 +31,18 @@ test("空のメモは400を返し、保存しない", async () => {
 	expect(await (await client.api.memos.$get()).json()).toEqual([]);
 });
 
+test("201文字のメモは追加できず、400を返す", async () => {
+	const response = await client.api.memos.$post({
+		json: { body: "あ".repeat(201) },
+	});
+
+	expect(response.status).toBe(400);
+	expect(await response.json()).toEqual({
+		message: "メモは200文字以内で入力してください",
+	});
+	expect(await (await client.api.memos.$get()).json()).toEqual([]);
+});
+
 test("メモの内容を直すと、一覧にも反映される", async () => {
 	const created = await (
 		await client.api.memos.$post({ json: { body: "間違い" } })
