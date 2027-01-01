@@ -1,0 +1,1 @@
+ALTER TABLE "memos" ADD COLUMN "done" boolean DEFAULT false NOT NULL;

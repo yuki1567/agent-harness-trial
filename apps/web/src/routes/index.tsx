@@ -39,6 +39,19 @@ function Memos() {
 		await router.invalidate();
 	}
 
+	async function changeDone(id: string, done: boolean) {
+		try {
+			await parseResponse(
+				api.memos[":id"].$patch({ param: { id }, json: { done } }),
+			);
+		} catch {
+			setError("メモの状態を変えられませんでした");
+			return;
+		}
+		setError("");
+		await router.invalidate();
+	}
+
 	return (
 		<main>
 			<h1>メモ</h1>
@@ -58,7 +71,17 @@ function Memos() {
 			{error && <p role="alert">{error}</p>}
 			<ul>
 				{memos.map((memo) => (
-					<li key={memo.id}>{memo.body}</li>
+					<li key={memo.id}>
+						<label>
+							<input
+								type="checkbox"
+								checked={memo.done}
+								disabled={!hydrated}
+								onChange={(event) => changeDone(memo.id, event.target.checked)}
+							/>
+							{memo.body}
+						</label>
+					</li>
 				))}
 			</ul>
 		</main>
