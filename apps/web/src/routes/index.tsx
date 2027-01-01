@@ -4,8 +4,8 @@ import {
 	useRouter,
 } from "@tanstack/react-router";
 import { parseResponse } from "hono/client";
-import { type SubmitEvent, useState } from "react";
-import { newMemoSchema } from "shared";
+import { type SubmitEvent, useRef, useState } from "react";
+import { type Memo, newMemoSchema } from "shared";
 import { api } from "../api.ts";
 
 export const Route = createFileRoute("/")({
@@ -58,9 +58,91 @@ function Memos() {
 			{error && <p role="alert">{error}</p>}
 			<ul>
 				{memos.map((memo) => (
-					<li key={memo.id}>{memo.body}</li>
+					<MemoItem key={memo.id} memo={memo} />
 				))}
 			</ul>
 		</main>
+	);
+}
+
+function MemoItem({ memo }: { memo: Memo }) {
+	const router = useRouter();
+	const hydrated = useHydrated();
+	const [editing, setEditing] = useState(false);
+	const [body, setBody] = useState(memo.body);
+	const [error, setError] = useState("");
+	const [saving, setSaving] = useState(false);
+	const savingRef = useRef(false);
+
+	function startEdit() {
+		setBody(memo.body);
+		setError("");
+		setEditing(true);
+	}
+
+	function cancel() {
+		setEditing(false);
+		setError("");
+	}
+
+	async function save(event: SubmitEvent) {
+		event.preventDefault();
+		if (savingRef.current) return;
+		const input = newMemoSchema.safeParse({ body });
+		if (!input.success) {
+			setError(input.error.issues[0]?.message ?? "入力が正しくありません");
+			return;
+		}
+		savingRef.current = true;
+		setSaving(true);
+		try {
+			await parseResponse(
+				api.memos[":id"].$patch({
+					param: { id: memo.id },
+					json: input.data,
+				}),
+			);
+			await router.invalidate();
+		} catch {
+			setError("メモを保存できませんでした");
+			return;
+		} finally {
+			savingRef.current = false;
+			setSaving(false);
+		}
+		setError("");
+		setEditing(false);
+	}
+
+	if (!editing) {
+		return (
+			<li>
+				<span style={{ overflowWrap: "anywhere" }}>{memo.body}</span>
+				<button type="button" onClick={startEdit} disabled={!hydrated}>
+					編集
+				</button>
+			</li>
+		);
+	}
+
+	return (
+		<li>
+			<form onSubmit={save}>
+				<fieldset disabled={saving}>
+					<label>
+						編集中のメモ
+						<input
+							value={body}
+							onChange={(event) => setBody(event.target.value)}
+						/>
+					</label>
+					<button type="submit">保存</button>
+					<button type="button" onClick={cancel}>
+						やめる
+					</button>
+				</fieldset>
+			</form>
+			{error && <p role="alert">{error}</p>}
+		</li>
 	);
 }
