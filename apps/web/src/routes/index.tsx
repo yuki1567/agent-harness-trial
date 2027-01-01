@@ -117,7 +117,7 @@ function MemoItem({ memo }: { memo: Memo }) {
 	if (!editing) {
 		return (
 			<li>
-				{memo.body}
+				<span style={{ overflowWrap: "anywhere" }}>{memo.body}</span>
 				<button type="button" onClick={startEdit} disabled={!hydrated}>
 					編集
 				</button>

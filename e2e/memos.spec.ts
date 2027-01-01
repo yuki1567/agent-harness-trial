@@ -69,6 +69,25 @@ for (const [name, width, height] of [
 			).toBe(true);
 		});
 
+		test("空白のない長いメモでも編集ボタンが画面の中に収まる", async ({
+			page,
+			request,
+		}) => {
+			const id = randomUUID().replaceAll("-", "");
+			const body = `${id}${"a".repeat(200 - id.length)}`;
+			const item = await open(page, request, body);
+			const box = await item
+				.getByRole("button", { name: "編集" })
+				.boundingBox();
+			expect(box).not.toBeNull();
+			expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+			expect(
+				await page
+					.locator("html")
+					.evaluate((root) => root.scrollWidth <= root.clientWidth),
+			).toBe(true);
+		});
+
 		test("やめると元の内容に戻る", async ({ page, request }) => {
 			const id = randomUUID();
 			const item = await open(page, request, `元の内容 ${id}`);
