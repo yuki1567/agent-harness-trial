@@ -15,7 +15,7 @@ mcp=$(jq -nc --arg path "$PATH" --arg file "$PWD/.github/scripts/ai-box.mjs" '{m
 }}')
 common='- 最初に、`CLAUDE.md` と `.claude/rules/` があれば読んで従う。
 - コマンドは `mcp__box__run` で動かす。Readなどで開きたいファイルは、`/tmp` ではなく作業フォルダに置く。
-- 環境変数の追加や、開発用の値の変更が要るときは、プロジェクトの決まりに従って `.ai-env.json` に書く。後の処理がAWSに反映するので、自分では反映しない。秘密の値は、どこにも書かない。
+- 環境変数の追加や、開発用の値の変更が要るときは、プロジェクトの決まりに従って `.ai-env.json` に書く。後の処理が反映するので、自分では反映しない。このファイルはGitに入れないのが正しい。コミットされていないことと、まだ反映されていないことは、不具合ではない。秘密の値は、どこにも書かない。
 - 報告に、`decisions` のような結果の項目名を書かない。ほかの項目を指すときは、PRでの見出しで書く（choices：AIが独自に判断した事項、unclear：仕様・設計書の不明点、gaps：要件・設計との差異、defects・risks：残存リスク）。'
 
 export HTTPS_PROXY=http://127.0.0.1:3128 HTTP_PROXY=http://127.0.0.1:3128 DISABLE_AUTOUPDATER=1
