@@ -20,6 +20,7 @@ function Memos() {
 	const hydrated = useHydrated();
 	const [body, setBody] = useState("");
 	const [error, setError] = useState("");
+	const [deletingIds, setDeletingIds] = useState<string[]>([]);
 
 	async function addMemo(event: SubmitEvent) {
 		event.preventDefault();
@@ -37,6 +38,22 @@ function Memos() {
 		setBody("");
 		setError("");
 		await router.invalidate();
+	}
+
+	async function deleteMemo(id: string) {
+		if (deletingIds.includes(id)) return;
+		setDeletingIds((ids) => [...ids, id]);
+		try {
+			const response = await api.memos[":id"].$delete({ param: { id } });
+			if (!response.ok) throw new Error();
+		} catch {
+			setError("メモを削除できませんでした");
+			setDeletingIds((ids) => ids.filter((x) => x !== id));
+			return;
+		}
+		setError("");
+		await router.invalidate();
+		setDeletingIds((ids) => ids.filter((x) => x !== id));
 	}
 
 	return (
@@ -58,7 +75,16 @@ function Memos() {
 			{error && <p role="alert">{error}</p>}
 			<ul>
 				{memos.map((memo) => (
-					<li key={memo.id}>{memo.body}</li>
+					<li key={memo.id}>
+						{memo.body}
+						<button
+							type="button"
+							disabled={!hydrated || deletingIds.includes(memo.id)}
+							onClick={() => deleteMemo(memo.id)}
+						>
+							削除
+						</button>
+					</li>
 				))}
 			</ul>
 		</main>

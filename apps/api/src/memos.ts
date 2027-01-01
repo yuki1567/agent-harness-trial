@@ -1,4 +1,4 @@
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 import { type Memo, memoSchema, newMemoSchema } from "shared";
@@ -58,6 +58,31 @@ export function memoRoutes(db: Db) {
 					.returning();
 				if (!row) throw new Error("メモを保存できませんでした");
 				return c.json(toMemo(row), 201);
+			},
+		)
+		.delete(
+			"/:id",
+			describeRoute({
+				summary: "メモ削除",
+				responses: {
+					204: { description: "削除した" },
+					404: {
+						description: "メモが存在しない",
+						content: { "application/json": { schema: resolver(errorSchema) } },
+					},
+				},
+			}),
+			async (c) => {
+				const notFound = () => c.json({ message: "メモが見つかりません" }, 404);
+				// uuidの形でないIDをDBに渡すと、型エラーで500になる
+				const id = z.uuid().safeParse(c.req.param("id"));
+				if (!id.success) return notFound();
+				const deleted = await db
+					.delete(memos)
+					.where(eq(memos.id, id.data))
+					.returning({ id: memos.id });
+				if (deleted.length === 0) return notFound();
+				return c.body(null, 204);
 			},
 		);
 }
